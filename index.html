@@ -189,43 +189,71 @@ function rig(data,textures){
   }
   for(const g of groups)g.b=bounds(g.tris);
   const all2=bounds(groups.flatMap(g=>g.tris)),T=all2.s[1],foot=all2.lo[1];
-  const sol=groups.filter(g=>g.b.lo[1]<foot+.08*T&&g.b.s[0]<.35*T).sort((a,b)=>b.b.s[0]-a.b.s[0]);
-  const u=sol.length?sol[0].b.s[0]:T/5.4,cz=sol.length?sol[0].b.c[2]:all2.c[2];
-  const torses=groups.filter(g=>g.b.s[0]>1.6*u&&g.b.lo[1]>foot+u&&g.b.c[1]<foot+4*u);
-  const cx=torses.length?torses[0].b.c[0]:all2.c[0];
-  const m={cx,foot},hip=foot+2*u,neck=foot+4*u,scale=1/u;
-  // la paire de mains donne le vrai bord intérieur des bras (corps fins, bras écartés)
-  const petits=groups.filter(g=>g.b.s[0]<1.4*u&&g.b.s[1]<.8*u&&g.b.c[1]>foot+1.2*u&&g.b.c[1]<hip+1.5*u&&Math.abs(g.b.c[0]-cx)>.7*u);
+  // unité de mesure : la semelle. Pièce qui touche vraiment le sol, assez basse (une chaussure,
+  // pas un pantalon ample ni une épée plantée au sol) et pas trop large ; on garde la plus large
+  const sol=groups.filter(g=>g.b.lo[1]<foot+.08*T&&g.b.s[0]<.35*T&&g.b.s[1]<.15*T);
+  const sols=sol.filter(g=>g.b.lo[1]<foot+.02*T);
+  const base=(sols.length?sols:sol).slice().sort((a,b)=>b.b.s[0]-a.b.s[0]);
+  const u=Math.max(.12*T,Math.min(.26*T,base.length?base[0].b.s[0]:T/5.4));
+  const cz=base.length?base[0].b.c[2]:all2.c[2];
+  const hip=foot+2*u,neck=foot+4*u,scale=1/u;
+  const m={cx:all2.c[0],foot};
+  // centre du corps : la pièce la plus haute et centrée sous le cou (la poitrine)
+  const torses=groups.filter(g=>Math.abs(g.b.c[0]-m.cx)<.3*u&&g.b.c[1]>hip-.5*u&&g.b.c[1]<neck&&g.b.s[0]>.75*u).sort((a,b)=>b.b.c[1]-a.b.c[1]);
+  if(torses.length)m.cx=torses[0].b.c[0];
+  // la paire de mains donne le bord intérieur des bras (sert à découper les étoffes larges)
+  const petits=groups.filter(g=>g.b.s[0]<1.4*u&&g.b.s[1]<.9*u&&g.b.c[1]>foot+1.2*u&&g.b.c[1]<neck+.6*u&&Math.abs(g.b.c[0]-m.cx)>.7*u);
   let mains=null;
   for(const a of petits)for(const b of petits){
     const ecart=a.b.c[0]-b.b.c[0];
-    if(a.b.c[0]>cx&&b.b.c[0]<cx&&Math.abs(a.b.c[1]-b.b.c[1])<.3*u&&Math.abs(a.b.s[0]-b.b.s[0])<.3*u&&(!mains||ecart>mains.ecart))
-      mains={ecart,y:(a.b.c[1]+b.b.c[1])/2,bord:(a.b.lo[0]-cx+cx-b.b.hi[0])/2};
+    if(a.b.c[0]>m.cx&&b.b.c[0]<m.cx&&Math.abs(a.b.c[1]-b.b.c[1])<.4*u&&Math.abs(a.b.s[0]-b.b.s[0])<.3*u&&(!mains||ecart>mains.ecart))
+      mains={ecart,y:(a.b.c[1]+b.b.c[1])/2,bord:(a.b.lo[0]-m.cx+m.cx-b.b.hi[0])/2};
   }
   const bord=mains?mains.bord:u,yMain=mains?mains.y:hip;
   const haut=Math.max(.65*u,Math.min(.9*u,bord-.15*u)),basB=Math.max(haut,bord-.15*u);
   // limite torse/bras : une ligne qui suit le bras, de la main jusqu'à l'épaule
   const limite=y=>basB+(haut-basB)*Math.max(0,Math.min(1,(y-yMain)/(neck-yMain)));
-  const at={lt:[cx,hip+.2*u,cz],ut:[cx,hip+.4*u,cz],hd:[cx,neck,cz]};
+  const at={lt:[m.cx,hip+.2*u,cz],ut:[m.cx,hip+.4*u,cz],hd:[m.cx,neck,cz]};
   for(const [k,s] of [['L',1],['R',-1]]){
-    const lx=cx+s*.5*u,ax=cx+s*(haut+.35*u);
+    const lx=m.cx+s*.5*u,ax=m.cx+s*(haut+.35*u);
     Object.assign(at,{['ul'+k]:[lx,hip,cz],['ll'+k]:[lx,foot+u,cz],['ft'+k]:[lx,foot+.3*u,cz],['ua'+k]:[ax,neck-.4*u,cz],['la'+k]:[ax,neck-.9*u,cz],['ha'+k]:[ax,neck-1.7*u,cz]});
   }
   const bins={};for(const k in at)bins[k]={};
+  const membres={uaL:[],uaR:[],ulL:[],ulR:[]}; // pièces entières affectées à chaque membre
   const put=(k,g,tris)=>{if(tris.length)(bins[k][g.mtl]||(bins[k][g.mtl]=[])).push(...tris);};
-  const bas=(g,tris)=>{put('ulL',g,slice(tris,cx,true,0));put('ulR',g,slice(tris,cx,false,0));};
+  const bas=(g,tris)=>{put('ulL',g,slice(tris,m.cx,true,0));put('ulR',g,slice(tris,m.cx,false,0));};
   for(const g of groups){
-    const {c,lo,hi}=g.b;
-    if(c[1]>neck-.1*u||hi[1]>neck+.5*u&&lo[1]>hip){put('hd',g,g.tris);continue;}
-    const jupe=lo[0]<cx-.3*u&&hi[0]>cx+.3*u&&lo[1]>foot+u&&hi[1]<hip+1.2*u;
-    if(jupe||hi[2]<cz-.45*u){put('ut',g,g.tris);continue;} // jupe ou accessoire dans le dos
-    let mid=g.tris;
-    for(const [k,v] of [['L',1],['R',-1]]){
-      const f=p=>v*(p[0]-cx)-limite(p[1]),dehors=slice(mid,0,true,f);
-      put('ua'+k,g,slice(dehors,hip-.5*u,true));bas(g,slice(dehors,hip-.5*u,false));
-      mid=slice(mid,0,false,f);
+    const {c,lo,hi,s}=g.b,coste=c[0]-m.cx;
+    if(c[1]>neck-.1*u||(hi[1]>neck+.5*u&&lo[1]>hip)){put('hd',g,g.tris);continue;}
+    if(hi[2]<cz-.45*u&&c[1]<neck){put('ut',g,g.tris);continue;} // accessoire dans le dos
+    if(c[1]>hip+.15*u&&Math.abs(coste)>.5*u){ // colonne des bras
+      if(s[0]>1.3*u){ // étole ou cape large : découpe suivant la ligne du bras
+        let mid=g.tris;
+        for(const [k,v] of [['L',1],['R',-1]]){
+          const f=p=>v*(p[0]-m.cx)-limite(p[1]),dehors=slice(mid,0,true,f);
+          put('ua'+k,g,slice(dehors,hip-.5*u,true));bas(g,slice(dehors,hip-.5*u,false));
+          mid=slice(mid,0,false,f);
+        }
+        put('ut',g,slice(mid,hip,true));bas(g,slice(mid,hip,false));
+      }else{const k=coste>0?'L':'R';put('ua'+k,g,g.tris);membres['ua'+k].push(g);}
+      continue;
     }
-    put('ut',g,slice(mid,hip,true));bas(g,slice(mid,hip,false));
+    if(Math.abs(coste)<.3*u&&c[1]>hip-.5*u&&c[1]<neck&&s[0]>.75*u){put('ut',g,g.tris);continue;} // torse ou jupe courte
+    if(c[1]<neck){ // zone des jambes
+      if(lo[0]<m.cx-.4*u&&hi[0]>m.cx+.4*u)bas(g,g.tris); // robe longue couvrant les deux jambes
+      else{const k=coste>0?'L':'R';put('ul'+k,g,g.tris);membres['ul'+k].push(g);}
+      continue;
+    }
+    put('ut',g,g.tris);
+  }
+  // pivots mesurés sur le mesh : l'épaule = centre de la pièce de bras la plus proche du torse,
+  // la hanche = centre de la pièce de jambe la plus haute. Chaque pièce part entière dans le
+  // bon membre : plus de fragments de bras collés au torse ni de jambes fondues ensemble.
+  for(const [k,s] of [['L',1],['R',-1]]){
+    const manche=membres['ua'+k].slice().sort((a,b)=>Math.abs(a.b.c[0]-m.cx)-Math.abs(b.b.c[0]-m.cx)||b.b.hi[1]-a.b.hi[1])[0];
+    if(manche)at['ua'+k]=[manche.b.c[0],manche.b.c[1],manche.b.c[2]];
+    const cuisse=membres['ul'+k].slice().sort((a,b)=>b.b.c[1]-a.b.c[1])[0];
+    if(cuisse)at['ul'+k]=[cuisse.b.c[0],cuisse.b.c[1],cuisse.b.c[2]];
   }
   const tr=p=>[(p[0]-m.cx)*scale,(p[1]-m.foot)*scale,(p[2]-cz)*scale],pos={};for(const k in at)pos[k]=tr(at[k]);
   const sub=(a,b)=>a.map((v,i)=>v-b[i]);
