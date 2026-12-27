@@ -170,7 +170,7 @@ function slice(tris,y,keepAbove,ax=1){
   for(const t of tris){
     const poly=[];
     for(let i=0;i<3;i++){
-      const a=t[i],b=t[(i+1)%3],da=(a.p[ax]-y)*s,db=(b.p[ax]-y)*s;
+      const a=t[i],b=t[(i+1)%3],da=((ax.call?ax(a.p):a.p[ax])-y)*s,db=((ax.call?ax(b.p):b.p[ax])-y)*s;
       if(da>=0)poly.push(a);
       if((da<0)!==(db<0)){const u=da/(da-db);poly.push({p:mixA(a.p,b.p,u),uv:mixA(a.uv,b.uv,u),n:mixA(a.n,b.n,u)});}
     }
@@ -193,10 +193,22 @@ function rig(data,textures){
   const u=sol.length?sol[0].b.s[0]:T/5.4,cz=sol.length?sol[0].b.c[2]:all2.c[2];
   const torses=groups.filter(g=>g.b.s[0]>1.6*u&&g.b.lo[1]>foot+u&&g.b.c[1]<foot+4*u);
   const cx=torses.length?torses[0].b.c[0]:all2.c[0];
-  const m={cx,foot},hip=foot+2*u,neck=foot+4*u,edge=1.04*u,scale=1/u;
+  const m={cx,foot},hip=foot+2*u,neck=foot+4*u,scale=1/u;
+  // la paire de mains donne le vrai bord intérieur des bras (corps fins, bras écartés)
+  const petits=groups.filter(g=>g.b.s[0]<1.4*u&&g.b.s[1]<.8*u&&g.b.c[1]>foot+1.2*u&&g.b.c[1]<hip+1.5*u&&Math.abs(g.b.c[0]-cx)>.7*u);
+  let mains=null;
+  for(const a of petits)for(const b of petits){
+    const ecart=a.b.c[0]-b.b.c[0];
+    if(a.b.c[0]>cx&&b.b.c[0]<cx&&Math.abs(a.b.c[1]-b.b.c[1])<.3*u&&Math.abs(a.b.s[0]-b.b.s[0])<.3*u&&(!mains||ecart>mains.ecart))
+      mains={ecart,y:(a.b.c[1]+b.b.c[1])/2,bord:(a.b.lo[0]-cx+cx-b.b.hi[0])/2};
+  }
+  const bord=mains?mains.bord:u,yMain=mains?mains.y:hip;
+  const haut=Math.max(.65*u,Math.min(.9*u,bord-.15*u)),basB=Math.max(haut,bord-.15*u);
+  // limite torse/bras : une ligne qui suit le bras, de la main jusqu'à l'épaule
+  const limite=y=>basB+(haut-basB)*Math.max(0,Math.min(1,(y-yMain)/(neck-yMain)));
   const at={lt:[cx,hip+.2*u,cz],ut:[cx,hip+.4*u,cz],hd:[cx,neck,cz]};
   for(const [k,s] of [['L',1],['R',-1]]){
-    const lx=cx+s*.5*u,ax=cx+s*1.3*u;
+    const lx=cx+s*.5*u,ax=cx+s*(haut+.35*u);
     Object.assign(at,{['ul'+k]:[lx,hip,cz],['ll'+k]:[lx,foot+u,cz],['ft'+k]:[lx,foot+.3*u,cz],['ua'+k]:[ax,neck-.4*u,cz],['la'+k]:[ax,neck-.9*u,cz],['ha'+k]:[ax,neck-1.7*u,cz]});
   }
   const bins={};for(const k in at)bins[k]={};
@@ -209,9 +221,9 @@ function rig(data,textures){
     if(jupe||hi[2]<cz-.45*u){put('ut',g,g.tris);continue;} // jupe ou accessoire dans le dos
     let mid=g.tris;
     for(const [k,v] of [['L',1],['R',-1]]){
-      const dehors=slice(mid,cx+v*edge,v>0,0);
+      const f=p=>v*(p[0]-cx)-limite(p[1]),dehors=slice(mid,0,true,f);
       put('ua'+k,g,slice(dehors,hip-.5*u,true));bas(g,slice(dehors,hip-.5*u,false));
-      mid=slice(mid,cx+v*edge,v<0,0);
+      mid=slice(mid,0,false,f);
     }
     put('ut',g,slice(mid,hip,true));bas(g,slice(mid,hip,false));
   }
