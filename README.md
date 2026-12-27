@@ -1,6 +1,6 @@
 # Patounes Pop
 
-Tape un pseudo Roblox, clique Apply : la tenue actuelle de la personne est chargée,
+Tape un pseudo ou un ID Roblox, clique Apply : la tenue actuelle de la personne est chargée,
 découpée en R15 (même si elle joue en R6) et joue l'emote.
 
 ## Déployer sur Render
@@ -11,3 +11,7 @@ découpée en R15 (même si elle joue en R6) et joue l'emote.
 5. Start Command : `python Server.py` (majuscule à Server)
 
 En local : `python Server.py` puis http://localhost:10000
+
+## Erreur 403
+Si Roblox refuse le serveur, il repasse par le relais public RoProxy (service tiers, non officiel).
+Seuls le pseudo ou l'ID y passent. Pour le désactiver : variable d'environnement `RELAIS=0`.

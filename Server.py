@@ -10,25 +10,51 @@ class Erreur(Exception):
     pass
 
 
+# Relais public RoProxy, utilisé seulement si Roblox refuse le serveur (403/429).
+# Seuls le pseudo ou l'ID y passent. RELAIS=0 dans Render pour le désactiver.
+RELAIS = os.environ.get("RELAIS", "1") != "0"
+AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
+
+
 def fetch(url, data=None):
-    headers = {"User-Agent": "Mozilla/5.0 PatounesPop", "Accept-Encoding": "gzip"}
+    headers = {"User-Agent": AGENT, "Accept": "application/json, */*", "Accept-Encoding": "gzip"}
     if data is not None:
         data = json.dumps(data).encode()
         headers["Content-Type"] = "application/json"
-    for essai in range(3):
-        try:
-            with urllib.request.urlopen(urllib.request.Request(url, data, headers), timeout=20) as r:
-                body = r.read()
-            return gzip.decompress(body) if body[:2] == b"\x1f\x8b" else body
-        except urllib.error.HTTPError as e:
-            if e.code == 429 and essai < 2:
-                time.sleep(2 * (essai + 1))
-                continue
-            raise
+    urls = [url]
+    host = urllib.parse.urlparse(url).hostname or ""
+    if RELAIS and host.endswith(".roblox.com"):
+        urls.append(url.replace(".roblox.com", ".roproxy.com", 1))
+    refus = []
+    for u in urls:
+        h = urllib.parse.urlparse(u).hostname
+        for essai in range(3):
+            try:
+                with urllib.request.urlopen(urllib.request.Request(u, data, headers), timeout=20) as r:
+                    body = r.read()
+                return gzip.decompress(body) if body[:2] == b"\x1f\x8b" else body
+            except urllib.error.HTTPError as e:
+                if e.code == 429 and essai < 2:
+                    time.sleep(2 * (essai + 1))
+                    continue
+                print("Refus", e.code, u)
+                refus.append(f"{h} a répondu {e.code}")
+            except OSError as e:
+                print("Échec", u, repr(e))
+                refus.append(f"{h} injoignable")
+            break
+    raise Erreur(", ".join(refus))
 
 
 def api(url, data=None):
     return json.loads(fetch(url, data))
+
+
+def etape(nom, fonction, *args):
+    try:
+        return fonction(*args)
+    except Erreur as e:
+        raise Erreur(f"{nom} : {e}")
 
 
 def cdn(h):
@@ -38,37 +64,44 @@ def cdn(h):
     n = 31
     for c in h[:38]:
         n ^= ord(c)
-    last = None
     for i in [n % 8] + [i for i in range(8) if i != n % 8]:
         try:
             return fetch(f"https://t{i}.rbxcdn.com/{h}")
-        except urllib.error.URLError as e:
+        except Erreur as e:
             last = e
     raise last
 
 
-def avatar(pseudo):
-    hit = CACHE.get(pseudo.lower())
+def avatar(qui):
+    hit = CACHE.get(qui.lower())
     if hit and time.time() - hit[0] < 120:
         return hit[1]
-    found = api("https://users.roblox.com/v1/usernames/users",
-                {"usernames": [pseudo], "excludeBannedUsers": False})["data"]
-    if not found:
-        raise Erreur("Ce pseudo n'existe pas")
-    uid = found[0]["id"]
+
+    if qui.isdigit() and len(qui) >= 5:  # ID utilisateur
+        uid = int(qui)
+        try:
+            name = api(f"https://users.roblox.com/v1/users/{uid}")["name"]
+        except Exception:
+            name = qui
+    else:
+        found = etape("Recherche du pseudo", api, "https://users.roblox.com/v1/usernames/users",
+                      {"usernames": [qui], "excludeBannedUsers": False})["data"]
+        if not found:
+            raise Erreur("Ce pseudo n'existe pas")
+        uid, name = found[0]["id"], found[0]["name"]
 
     for _ in range(12):
-        thumb = api(f"https://thumbnails.roblox.com/v1/users/avatar-3d?userId={uid}")
+        thumb = etape("Demande du modèle 3D", api, f"https://thumbnails.roblox.com/v1/users/avatar-3d?userId={uid}")
         if thumb.get("state") == "Completed" and thumb.get("imageUrl"):
             break
         time.sleep(1.5)
     else:
-        raise Erreur("Roblox n'a pas généré le modèle 3D, réessaie dans une minute")
+        raise Erreur(f"Modèle 3D non disponible (état : {thumb.get('state')}), réessaie dans une minute")
 
     url = urllib.parse.urlparse(thumb["imageUrl"])
     if url.scheme != "https" or not (url.hostname or "").endswith(".rbxcdn.com"):
         raise Erreur("Adresse inattendue renvoyée par Roblox")
-    info = json.loads(fetch(thumb["imageUrl"]))
+    info = json.loads(etape("Fiche du modèle", fetch, thumb["imageUrl"]))
 
     try:
         rig = api(f"https://avatar.roblox.com/v1/users/{uid}/avatar").get("playerAvatarType", "?")
@@ -76,14 +109,14 @@ def avatar(pseudo):
         rig = "?"
 
     result = {
-        "name": found[0]["name"], "rig": rig,
+        "name": name, "rig": rig,
         "camera": info.get("camera"), "aabb": info.get("aabb"),
-        "obj": cdn(info["obj"]).decode("utf-8", "replace"),
-        "mtl": cdn(info["mtl"]).decode("utf-8", "replace"),
+        "obj": etape("Téléchargement du modèle", cdn, info["obj"]).decode("utf-8", "replace"),
+        "mtl": etape("Téléchargement des matériaux", cdn, info["mtl"]).decode("utf-8", "replace"),
     }
     if len(CACHE) > 30:
         CACHE.clear()
-    CACHE[pseudo.lower()] = (time.time(), result)
+    CACHE[qui.lower()] = (time.time(), result)
     return result
 
 
@@ -118,7 +151,7 @@ class Handler(BaseHTTPRequestHandler):
             elif url.path == "/api/avatar":
                 pseudo = query.get("u", [""])[0].strip().lstrip("@")
                 if not re.fullmatch(r"[A-Za-z0-9_]{3,20}", pseudo):
-                    raise Erreur("Pseudo invalide")
+                    raise Erreur("Pseudo ou ID invalide")
                 self.send_json(200, avatar(pseudo))
             elif url.path == "/api/tex":
                 data = cdn(query.get("h", [""])[0])
