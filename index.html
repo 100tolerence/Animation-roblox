@@ -194,7 +194,10 @@ function rig(data,textures){
   const sol=groups.filter(g=>g.b.lo[1]<foot+.08*T&&g.b.s[0]<.35*T&&g.b.s[1]<.15*T);
   const sols=sol.filter(g=>g.b.lo[1]<foot+.02*T);
   const base=(sols.length?sols:sol).slice().sort((a,b)=>b.b.s[0]-a.b.s[0]);
-  const u=Math.max(.12*T,Math.min(.26*T,base.length?base[0].b.s[0]:T/5.4));
+  // unité de mesure : max(sole la plus large, taille/5.4). La semelle seule sous-estime
+  // pour les pieds fins (hip trop bas : le torse partait dans le bin de la tête, les cuisses
+  // dans les bras) ; taille/5.4 correspond aux proportions R15 standard.
+  const u=Math.max(.12*T,Math.min(.26*T,Math.max(base.length?base[0].b.s[0]:0,T/5.4)));
   const cz=base.length?base[0].b.c[2]:all2.c[2];
   const hip=foot+2*u,neck=foot+4*u,scale=1/u;
   const m={cx:all2.c[0],foot};
@@ -240,20 +243,26 @@ function rig(data,textures){
     }
     if(Math.abs(coste)<.3*u&&c[1]>hip-.5*u&&c[1]<neck&&s[0]>.75*u){put('ut',g,g.tris);continue;} // torse ou jupe courte
     if(c[1]<neck){ // zone des jambes
-      if(lo[0]<m.cx-.4*u&&hi[0]>m.cx+.4*u)bas(g,g.tris); // robe longue couvrant les deux jambes
+      if(lo[0]<m.cx-.15*u&&hi[0]>m.cx+.15*u)bas(g,g.tris); // pièce couvrant les deux jambes (robe, les 2 jambes fusionnées) : coupée en 2
       else{const k=coste>0?'L':'R';put('ul'+k,g,g.tris);membres['ul'+k].push(g);}
       continue;
     }
     put('ut',g,g.tris);
   }
-  // pivots mesurés sur le mesh : l'épaule = centre de la pièce de bras la plus proche du torse,
-  // la hanche = centre de la pièce de jambe la plus haute. Chaque pièce part entière dans le
-  // bon membre : plus de fragments de bras collés au torse ni de jambes fondues ensemble.
+  // pivots mesurés sur le mesh : l'épaule = HAUT de la pièce de bras la plus proche du torse,
+  // la hanche = HAUT de la pièce de jambe la plus haute (articulation, pas le milieu du membre).
+  // Avant, le pivot était au centre de la pièce : le bras tournait autour de son milieu et
+  // traversait le torse au coucou, et les jambes se détachaient de la hanche.
   for(const [k,s] of [['L',1],['R',-1]]){
     const manche=membres['ua'+k].slice().sort((a,b)=>Math.abs(a.b.c[0]-m.cx)-Math.abs(b.b.c[0]-m.cx)||b.b.hi[1]-a.b.hi[1])[0];
-    if(manche)at['ua'+k]=[manche.b.c[0],manche.b.c[1],manche.b.c[2]];
+    if(manche)at['ua'+k]=[manche.b.c[0],manche.b.hi[1],manche.b.c[2]];
     const cuisse=membres['ul'+k].slice().sort((a,b)=>b.b.c[1]-a.b.c[1])[0];
-    if(cuisse)at['ul'+k]=[cuisse.b.c[0],cuisse.b.c[1],cuisse.b.c[2]];
+    if(cuisse)at['ul'+k]=[cuisse.b.c[0],cuisse.b.hi[1],cuisse.b.c[2]];
+  }
+  // jambes sans pièce entière (tout a été découpé) : pivot = haut du morceau de jambe découpé
+  for(const k of ['ulL','ulR'])if(!membres[k].length&&bins[k]&&Object.keys(bins[k]).length){
+    const b=bounds(Object.values(bins[k]).flat());
+    at[k]=[b.c[0],b.hi[1],b.c[2]];
   }
   const tr=p=>[(p[0]-m.cx)*scale,(p[1]-m.foot)*scale,(p[2]-cz)*scale],pos={};for(const k in at)pos[k]=tr(at[k]);
   const sub=(a,b)=>a.map((v,i)=>v-b[i]);
