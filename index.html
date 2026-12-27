@@ -46,20 +46,22 @@ for(const [s,k,side,ac,lc] of [[1,'L','Left',['#ef6f6c','#f59e8b','#fbc7b5'],['#
 // ---------- emote ----------
 // Poses : angles en degrés [x,y,z], écrits pour le côté gauche puis mis en miroir à droite
 const arm=(k,a)=>{const m=k==='L'?1:-1,f=v=>[v[0],v[1]*m,v[2]*m];return {['ua'+k]:f(a[0]),['la'+k]:f(a[1]),['ha'+k]:f(a[2]||[0,0,0])};};
-const joue=[[-100,-44,13],[-43,0,-21],[15,0,0]],ouvert=[[-37,-50,60],[-68,0,-10],[20,0,0]],devant=[[-82,0,-6],[-10,0,-5],[45,0,0]],bas=[[0,0,10],[0,0,0]],haut=[[0,0,145],[0,0,22]],cote=[[0,0,75],[0,0,8]],arriere=[[35,0,30],[-30,0,0],[0,0,40]];
+// « Bunny Bisou » : joues, oreilles de lapin, pirouette, bisou, pose finale (8 s)
+const joue=[[-98,-29,1],[-72,0,-19]],oreille=[[-120,-87,36],[-41,0,20]],plie=[[-120,-87,36],[-70,0,35]],bouche=[[-127,-7,-20],[-8,0,-37]],envoi=[[-113,-61,1],[-14,0,-10]],hanche=[[60,3,16],[-100,0,-18]],cote=[[0,0,60],[0,0,20]];
 const both=a=>({...arm('L',a),...arm('R',a)});
-const sway=s=>({...arm('L',s>0?joue:ouvert),...arm('R',s>0?ouvert:joue),lt:[0,0,9*s],ut:[0,0,-13*s],hd:[0,0,-14*s],ulL:[0,0,-9*s+3],ulR:[0,0,-9*s-3],X:.22*s});
-const bend={ulL:[-28,0,4],ulR:[-28,0,-4],llL:[52,0,0],llR:[52,0,0],ftL:[-24,0,0],ftR:[-24,0,0]};
-const punch=s=>({...arm('L',s>0?devant:joue),...arm('R',s>0?joue:devant),lt:[0,12*s,7*s],ut:[6,12*s,-6*s],hd:[0,-12*s,11*s],X:.25*s,
-  ulL:s>0?[0,0,4]:[-30,0,3],llL:s>0?[0,0,0]:[58,0,0],ulR:s>0?[-30,0,-3]:[0,0,-4],llR:s>0?[58,0,0]:[0,0,0]});
-const crouch={...both(joue),...bend,ut:[14,0,0],hd:[-10,0,0]};
-const jump={...both(haut),hd:[-10,0,0],ulL:[5,0,5],ulR:[5,0,-5],llL:[100,0,0],llR:[100,0,0],J:.8};
-const back={...bend,...both(arriere),lt:[18,0,0],hd:[-14,0,9]};
-const final={...arm('L',joue),...arm('R',[[0,0,128],[0,0,45],[0,0,15]]),hd:[0,0,15],lt:[0,0,-8],ut:[0,-10,8],ulL:[5,0,7],llL:[105,0,0],ulR:[0,0,5],X:-.12};
+const genoux={ulL:[-22,0,3],ulR:[-22,0,-3],llL:[42,0,0],llR:[42,0,0]};
+// s = côté penché (1 ou -1) ; la jambe opposée se replie vers l'arrière
+const penche=s=>({lt:[0,0,7*s],ut:[0,0,-9*s],hd:[0,0,-15*s],X:.16*s,ulL:[0,0,4],ulR:[0,0,-4],[s>0?'llR':'llL']:[75,0,0]});
+const joues=s=>({...both(joue),...penche(s)}),lapin=(s,a)=>({...both(a),...penche(s)});
+const plier={...both(cote),...genoux,ut:[8,0,0]},saut={...both(cote),hd:[-8,0,0],llL:[55,0,0],llR:[55,0,0],J:.55};
+const baiser={...arm('L',hanche),...arm('R',bouche),...genoux,hd:[10,0,8],ut:[6,-10,0]};
+const souffle={...arm('L',hanche),...arm('R',envoi),hd:[-6,0,-10],ut:[-4,14,0],lt:[0,0,-6],llL:[70,0,0],X:-.1};
+const fin={...arm('L',joue),...arm('R',oreille),hd:[0,0,-16],lt:[0,0,8],ut:[0,0,-6],llR:[95,0,0],X:.14};
 // [temps, pose, rotation du corps]
-const K=[[0,sway(1),0],[1,sway(-1),0],[2,sway(1),0],[3,sway(-1),0],[4,punch(1),0],[5,punch(-1),0],[6,punch(1),0],[7,punch(-1),0],
- [8,crouch,0],[9,jump,0],[10,crouch,0],[10.75,both(cote),0],[11.5,both(cote),180],[12,back,180],
- [12.5,{...back,lt:[18,0,10],X:.14},180],[13,{...back,lt:[18,0,-10],X:-.14},180],[14,final,360],[15.3,final,360],[16,sway(1),360]];
+const DUREE=8,K=[[0,joues(1),0],[.5,joues(-1),0],[1,joues(1),0],[1.5,joues(-1),0],
+ [2,lapin(1,oreille),0],[2.4,lapin(1,plie),0],[2.8,lapin(-1,oreille),0],[3.2,lapin(-1,plie),0],[3.6,lapin(1,oreille),0],
+ [4,plier,0],[4.55,saut,180],[5.1,plier,360],[5.6,baiser,360],[6.1,souffle,360],[6.6,souffle,360],
+ [7.1,fin,360],[7.6,fin,360],[8,joues(1),360]];
 
 function turn([x,y,z],[a,b,c]){
   let X=x*Math.cos(c)-y*Math.sin(c),Y=x*Math.sin(c)+y*Math.cos(c);x=X;y=Y;
@@ -164,16 +166,17 @@ function measure(groups){
     if(same&&Math.abs(a.c[1]-b.c[1])<.02*H&&Math.abs(a.c[2]-b.c[2])<.04*H&&Math.abs(a.c[0]-b.c[0])>.06*H)
       pairs.push({mid:(a.c[0]+b.c[0])/2,dx:Math.abs(a.c[0]-b.c[0])/2,lo:Math.min(a.lo[1],b.lo[1]),hi:Math.max(a.hi[1],b.hi[1]),w:(a.s[0]+b.s[0])/2,pair:[groups[i],groups[j]]});
   }
-  if(pairs.length>=2){
-    const mids=pairs.map(p=>p.mid).sort((a,b)=>a-b),cx=mids[mids.length>>1];
-    const ok=pairs.filter(p=>Math.abs(p.mid-cx)<.05*H),dx=ok.map(p=>p.dx),cut=(Math.min(...dx)+Math.max(...dx))/2;
-    const legs=ok.filter(p=>p.dx<cut),arms=ok.filter(p=>p.dx>=cut);
-    if(legs.length&&arms.length){
+  const T=all.s[1],low=pairs.filter(p=>(p.lo+p.hi)/2<all.lo[1]+.75*T);
+  if(low.length){
+    const mids=low.map(p=>p.mid).sort((a,b)=>a-b),cx=mids[mids.length>>1];
+    const ok=low.filter(p=>Math.abs(p.mid-cx)<.05*T),legs=ok.filter(p=>p.dx<.2*T),arms=ok.filter(p=>p.dx>=.2*T);
+    if(arms.length){
       const avg=(L,f)=>L.reduce((s,p)=>s+p[f],0)/L.length;
-      const m={cx,foot:Math.min(...legs.map(p=>p.lo)),hip:Math.max(...legs.map(p=>p.hi)),hand:Math.min(...arms.map(p=>p.lo)),
-        neck:Math.max(...arms.map(p=>p.hi)),legX:avg(legs,'dx'),armX:avg(arms,'dx'),legW:avg(legs,'w'),armW:avg(arms,'w'),
-        body:new Set([...legs,...arms].flatMap(p=>p.pair))};
-      if(m.neck>m.hip&&m.hip>m.foot&&m.armX>m.legX)return m;
+      const hand=Math.min(...arms.map(p=>p.lo)),neck=Math.max(...arms.map(p=>p.hi)),armX=avg(arms,'dx'),armW=avg(arms,'w');
+      const m={cx,hand,neck,armX,armW,foot:all.lo[1],hip:legs.length?Math.max(...legs.map(p=>p.hi)):hand,
+        legX:legs.length?avg(legs,'dx'):armX/3,legW:legs.length?avg(legs,'w'):armW,body:new Set([...legs,...arms].flatMap(p=>p.pair))};
+      const r=(m.hip-m.foot)/(neck-m.foot);
+      if(neck>m.hip&&r>.3&&r<.68)return m;
     }
   }
   // secours : proportions standard
@@ -181,12 +184,12 @@ function measure(groups){
   return {cx:all.c[0],foot,hip:foot+h*.5,hand:foot+h*.5,neck:foot+h,legX:w*.5,armX:w*1.5,legW:w,armW:w,body:new Set()};
 }
 // coupe des triangles par un plan horizontal (utile pour transformer un membre R6 en 3 morceaux R15)
-function slice(tris,y,keepAbove){
+function slice(tris,y,keepAbove,ax=1){
   const out=[],s=keepAbove?1:-1,mixA=(a,b,u)=>a.map((v,k)=>v+(b[k]-v)*u);
   for(const t of tris){
     const poly=[];
     for(let i=0;i<3;i++){
-      const a=t[i],b=t[(i+1)%3],da=(a.p[1]-y)*s,db=(b.p[1]-y)*s;
+      const a=t[i],b=t[(i+1)%3],da=(a.p[ax]-y)*s,db=(b.p[ax]-y)*s;
       if(da>=0)poly.push(a);
       if((da<0)!==(db<0)){const u=da/(da-db);poly.push({p:mixA(a.p,b.p,u),uv:mixA(a.uv,b.uv,u),n:mixA(a.n,b.n,u)});}
     }
@@ -215,18 +218,26 @@ function rig(data,textures){
   }
   const bins={};for(const k in at)bins[k]={};
   const put=(k,g,tris)=>{if(tris.length)(bins[k][g.mtl]||(bins[k][g.mtl]=[])).push(...tris);};
+  const edge=m.armX-.44*m.armW;
+  const cut=(g,tris,seg,side)=>{let below=null;for(const [k,top] of seg){let t=tris;if(below!==null)t=slice(t,below,true);if(top<1e9)t=slice(t,top,false);put(k+side,g,t);below=top;}};
+  const armSeg=[['la',arm(.57)],['ua',1e9]],legSeg=[['ll',leg(.55)],['ul',1e9]];
+  const trunk=(g,tris)=>{put('ut',g,slice(tris,waist,true));put('lt',g,slice(tris,waist,false));};
   for(const g of groups){
-    const {c,s,lo,hi}=g.b,dx=c[0]-m.cx,side=dx>0?'L':'R';
-    const inArm=Math.abs(dx)>m.armX-.5*m.armW&&s[0]<1.8*m.armW&&c[1]<m.neck&&c[1]>m.hand-.05*H;
-    const inLeg=c[1]<m.hip&&hi[1]<m.hip+.15*H&&s[0]<1.6*m.legW&&Math.abs(dx)<m.legX+m.legW*.6&&Math.abs(dx)>m.legX*.3;
-    if(inArm||inLeg){
-      const seg=inArm?[['ha',arm(.17)],['la',arm(.57)],['ua',1e9]]:[['ft',leg(.15)],['ll',leg(.55)],['ul',1e9]];
-      const whole=s[1]<.6*(inArm?m.neck-m.hand:m.hip-m.foot);
-      if(whole)put(seg.find(e=>c[1]<e[1])[0]+side,g,g.tris);
-      else{let below=-1e9;for(const [k,top] of seg){let t=g.tris;if(below>-1e9)t=slice(t,below,true);if(top<1e9)t=slice(t,top,false);put(k+side,g,t);below=top;}}
+    const {c,lo,hi}=g.b,dx=c[0]-m.cx,side=dx>0?'L':'R';
+    if(c[1]>m.neck-.02*H||hi[1]>m.neck+.2*H&&lo[1]>m.hip){put('hd',g,g.tris);continue;}
+    if(hi[2]<cz-.1*H){trunk(g,g.tris);continue;} // accessoire dans le dos
+    if(lo[0]<m.cx-.08*H&&hi[0]>m.cx+.08*H){ // vêtement d'une seule pièce
+      for(const [s,sd] of [[1,'L'],[-1,'R']])cut(g,slice(g.tris,m.cx+s*edge,s>0,0),armSeg,sd);
+      let mid=slice(slice(g.tris,m.cx+edge,false,0),m.cx-edge,true,0);
+      if(lo[1]<leg(.45)){ // pantalon : chaque jambe suit la sienne
+        const bas=slice(mid,m.hip,false);mid=slice(mid,m.hip,true);
+        cut(g,slice(bas,m.cx,true,0),legSeg,'L');cut(g,slice(bas,m.cx,false,0),legSeg,'R');
+      }
+      trunk(g,mid);
     }
-    else if(c[1]>m.neck-.02*H||hi[1]>m.neck+.2*H&&lo[1]>m.hip)put('hd',g,g.tris);
-    else put(c[1]>waist?'ut':'lt',g,g.tris);
+    else if(Math.abs(dx)>edge&&c[1]<m.neck&&c[1]>m.hand-.05*H)cut(g,g.tris,armSeg,side);
+    else if(c[1]<m.hip&&hi[1]<m.hip+.15*H)cut(g,g.tris,legSeg,side);
+    else trunk(g,g.tris);
   }
   const tr=p=>[(p[0]-m.cx)*scale,(p[1]-m.foot)*scale,(p[2]-cz)*scale],pos={};for(const k in at)pos[k]=tr(at[k]);
   const sub=(a,b)=>a.map((v,i)=>v-b[i]);
@@ -240,32 +251,53 @@ function rig(data,textures){
       const M=mtl[name]||{tint:[.8,.8,.8]},img=textures[M.map];
       meshes.push(mesh(J[k],d,img?texture(img):white,M.tint));
     }
-    if((k==='ftL'||k==='ftR')&&all.length){const b=bounds(all);feet.push({n:J[k],off:sub(tr(b.c),pos[k]),size:b.s.map(v=>v*scale)});}
+    if((k==='llL'||k==='llR')&&all.length){const b=bounds(all);feet.push({n:J[k],off:sub(tr(b.c),pos[k]),size:b.s.map(v=>v*scale)});}
   }
   // jambes spéciales sans pied séparé : on garde un point au sol
-  if(!feet.length)for(const k of ['ftL','ftR'])feet.push({n:J[k],off:[0,-pos[k][1],0],size:[0,0,0]});
+  if(!feet.length)for(const k of ['llL','llR'])feet.push({n:J[k],off:[0,-pos[k][1],0],size:[0,0,0]});
 }
 const loadImage=hash=>new Promise(done=>{
   const img=new Image();
   img.onload=()=>{const size=v=>Math.min(1024,2**Math.round(Math.log2(v)));const c=canvas(size(img.width),size(img.height));c.getContext('2d').drawImage(img,0,0,c.width,c.height);done([hash,c]);};
   img.onerror=()=>done([hash,null]);img.src='/api/tex?h='+encodeURIComponent(hash);
 });
+let version=0,occupe=false,decal=0;
+const memoire={lire(){try{return localStorage.getItem('patounes')}catch(e){return null}},ecrire(u){try{localStorage.setItem('patounes',u)}catch(e){}}};
+async function appel(url,corps){
+  const res=await fetch(url,corps?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(corps)}:{cache:'no-store'});
+  const data=await res.json();if(!res.ok)throw new Error(data.error);return data;
+}
+async function afficher(data){
+  const maps=[...new Set(Object.values(parseMTL(data.mtl)).map(m=>m.map).filter(Boolean))];
+  rig(data,Object.fromEntries(await Promise.all(maps.map(loadImage))));
+  $('status').textContent=data.name+' · R15';
+}
+// toutes les 4 s : suit l'avatar choisi et cale l'heure sur le serveur
+async function synchro(){
+  if(!occupe){
+    occupe=true;
+    try{
+      let e=await appel('/api/etat');decal=e.now*1000-Date.now();
+      if(!e.u&&memoire.lire())e=await appel('/api/etat',{u:memoire.lire(),si_vide:true}); // serveur redémarré
+      if(e.u&&e.v!==version){await afficher(await appel('/api/actif'));version=e.v;memoire.ecrire(e.u);}
+    }catch(err){$('status').textContent=err.message;}
+    occupe=false;
+  }
+  setTimeout(synchro,4000);
+}
 $('form').onsubmit=async e=>{
   e.preventDefault();
-  const name=$('user').value.trim().replace(/^@/,'');if(!name)return;
+  const u=$('user').value.trim().replace(/^@/,'');if(!u)return;
   $('user').blur();$('apply').disabled=true;$('status').textContent='Chargement de la tenue…';
   try{
-    const res=await fetch('/api/avatar?u='+encodeURIComponent(name)),data=await res.json();
-    if(!res.ok)throw new Error(data.error);
-    const maps=[...new Set(Object.values(parseMTL(data.mtl)).map(m=>m.map).filter(Boolean))];
-    const textures=Object.fromEntries(await Promise.all(maps.map(loadImage)));
-    rig(data,textures);
-    $('status').textContent=data.name+(data.rig==='R6'?' · R6 passé en R15':' · R15');
-  }catch(err){$('status').textContent=err.message;console.error(err);}
+    const etat=await appel('/api/etat',{u});
+    await afficher(await appel('/api/actif'));version=etat.v;memoire.ecrire(etat.u);
+  }catch(err){$('status').textContent=err.message;}
   $('apply').disabled=false;
 };
+synchro();
 // ---------- caméra et boucle ----------
-let yaw=.3,pitch=.1,zoom=1,playing=true,slow=false,t=0,last=null;
+let yaw=.3,pitch=.1,zoom=1,playing=true,slow=false,t=0;
 function draw(){
   const r=Math.min(devicePixelRatio||1,2),w=cv.clientWidth,h=cv.clientHeight;
   if(cv.width!==Math.round(w*r)||cv.height!==Math.round(h*r)){cv.width=Math.round(w*r);cv.height=Math.round(h*r);}
@@ -293,7 +325,7 @@ cv.addEventListener('wheel',e=>{e.preventDefault();zoom=clampZ(zoom*Math.exp(-e.
 $('play').onclick=()=>{playing=!playing;$('play').textContent=playing?'Pause':'Lecture';};
 $('slow').onclick=()=>{slow=!slow;$('slow').setAttribute('aria-pressed',slow);};
 $('reset').onclick=()=>{yaw=0;pitch=0;zoom=1;};
-function loop(now){if(playing&&last!==null)t=(t+Math.min(.05,(now-last)/1000)*(slow?.8:2))%16;last=now;pose(t);if(gl)draw();requestAnimationFrame(loop);}
+function loop(){if(playing)t=(Date.now()+decal)/1000*(slow?.4:1)%DUREE;pose(t);if(gl)draw();requestAnimationFrame(loop);}
 requestAnimationFrame(loop);
 </script>
 </body>

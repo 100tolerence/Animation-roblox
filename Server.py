@@ -1,5 +1,5 @@
 """Patounes Pop : sert la page et relaie les API publiques de Roblox (clé API Open Cloud dans ROBLOX_API_KEY, jamais de cookie)."""
-import gzip, json, os, re, time, urllib.error, urllib.parse, urllib.request
+import gzip, json, os, re, threading, time, urllib.error, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -96,6 +96,14 @@ def avatar(qui):
 
     if not CLE:
         raise Erreur("Il manque la clé Roblox : ajoute ROBLOX_API_KEY dans Render, onglet Environment")
+    try:
+        rig = api(f"https://avatar.roblox.com/v1/users/{uid}/avatar").get("playerAvatarType")
+    except Exception:
+        rig = None
+    if rig == "R6":
+        raise Erreur(f"{name} est en R6 : l'emote est disponible uniquement en R15")
+    if rig != "R15":
+        raise Erreur("Impossible de vérifier que l'avatar est en R15, réessaie")
     for _ in range(12):
         try:
             thumb = api(f"https://thumbnails.roblox.com/v1/users/avatar-3d?userId={uid}", cle=CLE)
@@ -115,11 +123,6 @@ def avatar(qui):
         raise Erreur("Adresse inattendue renvoyée par Roblox")
     info = json.loads(etape("Fiche du modèle", fetch, thumb["imageUrl"]))
 
-    try:
-        rig = api(f"https://avatar.roblox.com/v1/users/{uid}/avatar").get("playerAvatarType", "?")
-    except Exception:
-        rig = "?"
-
     result = {
         "name": name, "rig": rig,
         "camera": info.get("camera"), "aabb": info.get("aabb"),
@@ -130,6 +133,39 @@ def avatar(qui):
         CACHE.clear()
     CACHE[qui.lower()] = (time.time(), result)
     return result
+
+
+FICHIER = os.path.join(HERE, "etat.json")
+VERROU = threading.Lock()
+
+
+def lire_etat():
+    try:
+        with open(FICHIER, encoding="utf-8") as f:
+            return {"u": json.load(f)["u"], "v": int(time.time() * 1000), "data": None}
+    except Exception:
+        return {"u": os.environ.get("PSEUDO", ""), "v": 1, "data": None}
+
+
+ETAT = lire_etat()  # avatar affiché chez tout le monde
+
+
+def choisir(pseudo, si_vide=False):
+    if not re.fullmatch(r"[A-Za-z0-9_]{3,20}", pseudo):
+        raise Erreur("Pseudo ou ID invalide")
+    if not (si_vide and ETAT["u"]):
+        data = avatar(pseudo)  # refuse le R6 : l'avatar actuel reste alors en place
+        with VERROU:
+            ETAT.update(u=pseudo, v=int(time.time() * 1000), data=data)
+            try:
+                with open(FICHIER, "w", encoding="utf-8") as f:
+                    json.dump({"u": pseudo}, f)
+            except OSError as e:
+                print("Sauvegarde impossible", e)
+
+
+def etat_public():
+    return {"u": ETAT["u"], "v": ETAT["v"], "now": time.time()}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -153,6 +189,20 @@ class Handler(BaseHTTPRequestHandler):
     def do_HEAD(self):
         self.do_GET()
 
+    def do_POST(self):
+        try:
+            taille = int(self.headers.get("Content-Length", 0))
+            if self.path != "/api/etat" or not 0 < taille < 500:
+                raise Erreur("Demande invalide")
+            corps = json.loads(self.rfile.read(taille))
+            choisir(str(corps.get("u", "")).strip().lstrip("@"), bool(corps.get("si_vide")))
+            self.send_json(200, etat_public())
+        except Erreur as e:
+            self.send_json(400, {"error": str(e)})
+        except Exception as e:
+            print(repr(e))
+            self.send_json(500, {"error": "Erreur serveur : regarde les logs Render"})
+
     def do_GET(self):
         url = urllib.parse.urlparse(self.path)
         query = urllib.parse.parse_qs(url.query)
@@ -160,11 +210,14 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/":
                 with open(os.path.join(HERE, "index.html"), "rb") as f:
                     self.send(200, f.read(), "text/html; charset=utf-8")
-            elif url.path == "/api/avatar":
-                pseudo = query.get("u", [""])[0].strip().lstrip("@")
-                if not re.fullmatch(r"[A-Za-z0-9_]{3,20}", pseudo):
-                    raise Erreur("Pseudo ou ID invalide")
-                self.send_json(200, avatar(pseudo))
+            elif url.path == "/api/etat":
+                self.send_json(200, etat_public())
+            elif url.path == "/api/actif":
+                if not ETAT["u"]:
+                    raise Erreur("Aucun avatar choisi")
+                if not ETAT["data"]:
+                    ETAT["data"] = avatar(ETAT["u"])
+                self.send_json(200, ETAT["data"])
             elif url.path == "/api/tex":
                 data = cdn(query.get("h", [""])[0])
                 kind = "image/jpeg" if data[:2] == b"\xff\xd8" else "image/png"
