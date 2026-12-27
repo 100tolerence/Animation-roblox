@@ -21,7 +21,7 @@ button[aria-pressed=true],button[type=submit]{background:#222;color:#fff}
 <canvas id="c"></canvas>
 <div id="bar">
   <p id="status">Tape un pseudo ou un ID</p>
-  <div class="row"><button id="play">Pause</button><button id="slow" aria-pressed="false">Ralenti</button><button id="reset">De face</button></div>
+  <div class="row"><button id="play" type="button">▶ Jouer l’emote</button><button id="slow" aria-pressed="false">Ralenti</button><button id="reset">De face</button></div>
   <form id="form"><input id="user" placeholder="Pseudo ou ID Roblox" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="21"><button type="submit" id="apply">Apply</button></form>
 </div>
 <script>
@@ -46,22 +46,16 @@ for(const [s,k,side,ac,lc] of [[1,'L','Left',['#ef6f6c','#f59e8b','#fbc7b5'],['#
 // ---------- emote ----------
 // Poses : angles en degrés [x,y,z], écrits pour le côté gauche puis mis en miroir à droite
 const arm=(k,a)=>{const m=k==='L'?1:-1,f=v=>[v[0],v[1]*m,v[2]*m];return {['ua'+k]:f(a[0]),['la'+k]:f(a[1]),['ha'+k]:f(a[2]||[0,0,0])};};
-// « Bunny Bisou » : joues, oreilles de lapin, pirouette, bisou, pose finale (8 s)
-const joue=[[-98,-29,1],[-72,0,-19]],oreille=[[-120,-87,36],[-41,0,20]],plie=[[-120,-87,36],[-70,0,35]],bouche=[[-127,-7,-20],[-8,0,-37]],envoi=[[-113,-61,1],[-14,0,-10]],hanche=[[60,3,16],[-100,0,-18]],cote=[[0,0,60],[0,0,20]];
-const both=a=>({...arm('L',a),...arm('R',a)});
-const genoux={ulL:[-22,0,3],ulR:[-22,0,-3],llL:[42,0,0],llR:[42,0,0]};
-// s = côté penché (1 ou -1) ; la jambe opposée se replie vers l'arrière
-const penche=s=>({lt:[0,0,7*s],ut:[0,0,-9*s],hd:[0,0,-15*s],X:.16*s,ulL:[0,0,4],ulR:[0,0,-4],[s>0?'llR':'llL']:[75,0,0]});
-const joues=s=>({...both(joue),...penche(s)}),lapin=(s,a)=>({...both(a),...penche(s)});
-const plier={...both(cote),...genoux,ut:[8,0,0]},saut={...both(cote),hd:[-8,0,0],llL:[55,0,0],llR:[55,0,0],J:.55};
-const baiser={...arm('L',hanche),...arm('R',bouche),...genoux,hd:[10,0,8],ut:[6,-10,0]};
-const souffle={...arm('L',hanche),...arm('R',envoi),hd:[-6,0,-10],ut:[-4,14,0],lt:[0,0,-6],llL:[70,0,0],X:-.1};
-const fin={...arm('L',joue),...arm('R',oreille),hd:[0,0,-16],lt:[0,0,8],ut:[0,0,-6],llR:[95,0,0],X:.14};
+// « Coquette Sway ♡ » : pose de profil timide, joues, coup de pied, petit cœur, bisou (boucle de 6 s)
+const joue=[[-98,-29,1],[-72,0,-19]],bouche=[[-127,-7,-20],[-8,0,-37]],envoi=[[-113,-61,1],[-14,0,-10]],hanche=[[60,3,16],[-100,0,-18]],coeur=[[-69,-16,-17],[-25,0,-50]],dos=[[32,0,8],[-12,0,-32]];
+const mix2=(g,d)=>({...arm('L',g),...arm('R',d)});
+const hanches=s=>({lt:[0,0,8*s],ut:[0,0,-10*s],hd:[4,0,-16*s],X:.18*s,ulL:[0,0,4],ulR:[0,0,-4]});
+const P1={...mix2(joue,joue),...hanches(1),llR:[85,0,0]},P2={...mix2(joue,joue),...hanches(-1),llL:[20,0,0]};
+const T1={...mix2(dos,dos),...hanches(1),hd:[14,0,-12]},T2={...mix2(dos,dos),...hanches(-1),hd:[-4,0,14]};
+const C1={...mix2(coeur,coeur),...hanches(1),llR:[60,0,0]},C2={...mix2(coeur,coeur),...hanches(-1),llL:[60,0,0]};
+const B1={...mix2(hanche,bouche),...hanches(1),llL:[15,0,0]},B2={...mix2(hanche,envoi),...hanches(-1),llR:[80,0,0]};
 // [temps, pose, rotation du corps]
-const DUREE=8,K=[[0,joues(1),0],[.5,joues(-1),0],[1,joues(1),0],[1.5,joues(-1),0],
- [2,lapin(1,oreille),0],[2.4,lapin(1,plie),0],[2.8,lapin(-1,oreille),0],[3.2,lapin(-1,plie),0],[3.6,lapin(1,oreille),0],
- [4,plier,0],[4.55,saut,180],[5.1,plier,360],[5.6,baiser,360],[6.1,souffle,360],[6.6,souffle,360],
- [7.1,fin,360],[7.6,fin,360],[8,joues(1),360]];
+const DUREE=6,K=[[0,P1,35],[.6,P2,35],[1.2,P1,35],[1.9,T1,-30],[2.5,T2,-30],[3.2,C1,0],[3.7,C2,0],[4.2,C1,0],[4.8,B1,25],[5.3,B2,25],[6,P1,35]];
 
 function turn([x,y,z],[a,b,c]){
   let X=x*Math.cos(c)-y*Math.sin(c),Y=x*Math.sin(c)+y*Math.cos(c);x=X;y=Y;
@@ -70,8 +64,8 @@ function turn([x,y,z],[a,b,c]){
 }
 function world(n,p,dir){while(n){p=turn(p,n.rot);if(!dir)p=[p[0]+n.piv[0],p[1]+n.piv[1],p[2]+n.piv[2]];n=n.parent;}return p;}
 function pose(t){
-  let i=0;while(i<K.length-2&&t>=K[i+1][0])i++;
-  const [ta,a,ra]=K[i],[tb,b,rb]=K[i+1];
+  const stop=t===null;let i=0;while(!stop&&i<K.length-2&&t>=K[i+1][0])i++;
+  const [ta,a,ra]=stop?[0,{},0]:K[i],[tb,b,rb]=stop?[1,{},0]:K[i+1];
   let u=Math.min(1,Math.max(0,(t-ta)/(tb-ta)));u=u*u*(3-2*u);
   const mix=(p,q)=>p+(q-p)*u;
   for(const n in J){const p=a[n]||[0,0,0],q=b[n]||[0,0,0];J[n].rot=[0,1,2].map(k=>mix(p[k],q[k])*rad);}
@@ -85,14 +79,14 @@ const cv=$('c'),gl=cv.getContext('webgl',{antialias:true,alpha:true});
 if(!gl)$('status').textContent='WebGL est désactivé dans ce navigateur';
 const sh=(type,src)=>{const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);return s;};
 const pr=gl.createProgram();
-gl.attachShader(pr,sh(gl.VERTEX_SHADER,`attribute vec3 p,n;attribute vec2 uv;uniform vec2 s;uniform mat3 M;uniform vec3 o;varying vec2 v;varying float l;
-void main(){vec3 q=M*p+o;float d=20.-q.z;gl_Position=vec4(q.x*s.x,q.y*s.y,1.05*d-2.05,d);v=uv;l=.72+.28*abs(dot(normalize(M*n),normalize(vec3(.3,.6,.75))));}`));
+gl.attachShader(pr,sh(gl.VERTEX_SHADER,`attribute vec3 p,n;attribute vec2 uv;attribute float w;uniform vec2 s;uniform mat3 M,M2;uniform vec3 o,o2,e;varying vec2 v;varying float l;
+void main(){vec3 q=mix(M*p+o,M2*(p-e)+o2,w);float d=20.-q.z;gl_Position=vec4(q.x*s.x,q.y*s.y,1.05*d-2.05,d);v=uv;l=.72+.28*abs(dot(normalize(mix(M*n,M2*n,w)),normalize(vec3(.3,.6,.75))));}`));
 gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,`precision mediump float;uniform sampler2D t;uniform vec3 tint;varying vec2 v;varying float l;
 void main(){vec4 c=texture2D(t,v);if(c.a<.05)discard;gl_FragColor=vec4(c.rgb*tint*l,1.);}`));
 gl.linkProgram(pr);gl.useProgram(pr);gl.enable(gl.DEPTH_TEST);
-const loc={};for(const a of ['p','n','uv'])loc[a]=gl.getAttribLocation(pr,a);
-for(const u of ['s','M','o','tint'])loc[u]=gl.getUniformLocation(pr,u);
-for(const a of ['p','n','uv'])gl.enableVertexAttribArray(loc[a]);
+const loc={};for(const a of ['p','n','uv','w'])loc[a]=gl.getAttribLocation(pr,a);
+for(const u of ['s','M','o','tint','M2','o2','e'])loc[u]=gl.getUniformLocation(pr,u);
+for(const a of ['p','n','uv','w'])gl.enableVertexAttribArray(loc[a]);
 gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
 function texture(source){
   const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,source);
@@ -101,9 +95,9 @@ function texture(source){
 }
 const canvas=(w,h)=>Object.assign(document.createElement('canvas'),{width:w,height:h});
 const white=(()=>{const c=canvas(1,1),g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,1,1);return texture(c);})();
-function mesh(n,data,tex,tint){
+function mesh(n,data,tex,tint,n2){
   const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
-  return {node:n,buf,count:data.length/8,tex,tint:tint||[1,1,1]};
+  return {node:n,buf,count:data.length/9,n2,tex,tint:tint||[1,1,1]};
 }
 let meshes=[];
 // mannequin
@@ -118,7 +112,7 @@ let meshes=[];
       g.scale(256/(w*128),256/(h*128));g.fillStyle='#14141f';g.textAlign='center';g.textBaseline='middle';
       g.font='700 22px system-ui,sans-serif';g.fillText(b.name.replace(' ',''),w*64,h*64,w*128-10);
       const data=[];
-      for(const [x,y] of [[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]])data.push(...[0,1,2].map(k=>b.off[k]+n[k]*d/2+right[k]*x*w/2+up[k]*y*h/2),...n,(x+1)/2,(y+1)/2);
+      for(const [x,y] of [[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]])data.push(...[0,1,2].map(k=>b.off[k]+n[k]*d/2+right[k]*x*w/2+up[k]*y*h/2),...n,(x+1)/2,(y+1)/2,0);
       meshes.push(mesh(b.n,data,texture(c)));
     }
   }
@@ -220,22 +214,23 @@ function rig(data,textures){
   const put=(k,g,tris)=>{if(tris.length)(bins[k][g.mtl]||(bins[k][g.mtl]=[])).push(...tris);};
   const edge=m.armX-.44*m.armW;
   const cut=(g,tris,seg,side)=>{let below=null;for(const [k,top] of seg){let t=tris;if(below!==null)t=slice(t,below,true);if(top<1e9)t=slice(t,top,false);put(k+side,g,t);below=top;}};
-  const armSeg=[['la',arm(.57)],['ua',1e9]],legSeg=[['ll',leg(.55)],['ul',1e9]];
+  const legSeg=[['ll',leg(.55)],['ul',1e9]],arms={L:[],R:[]};
   const trunk=(g,tris)=>{put('ut',g,slice(tris,waist,true));put('lt',g,slice(tris,waist,false));};
+  const jambes=(g,tris)=>{cut(g,slice(tris,m.cx,true,0),legSeg,'L');cut(g,slice(tris,m.cx,false,0),legSeg,'R');};
   for(const g of groups){
     const {c,lo,hi}=g.b,dx=c[0]-m.cx,side=dx>0?'L':'R';
     if(c[1]>m.neck-.02*H||hi[1]>m.neck+.2*H&&lo[1]>m.hip){put('hd',g,g.tris);continue;}
-    if(hi[2]<cz-.1*H){trunk(g,g.tris);continue;} // accessoire dans le dos
-    if(lo[0]<m.cx-.08*H&&hi[0]>m.cx+.08*H){ // vêtement d'une seule pièce
-      for(const [s,sd] of [[1,'L'],[-1,'R']])cut(g,slice(g.tris,m.cx+s*edge,s>0,0),armSeg,sd);
-      let mid=slice(slice(g.tris,m.cx+edge,false,0),m.cx-edge,true,0);
-      if(lo[1]<leg(.45)){ // pantalon : chaque jambe suit la sienne
-        const bas=slice(mid,m.hip,false);mid=slice(mid,m.hip,true);
-        cut(g,slice(bas,m.cx,true,0),legSeg,'L');cut(g,slice(bas,m.cx,false,0),legSeg,'R');
+    if(hi[2]<cz-.1*H){trunk(g,g.tris);continue;}
+    if(lo[0]<m.cx-.08*H&&hi[0]>m.cx+.08*H){
+      let mid=g.tris;
+      if(hi[1]>m.hip+.45*(m.neck-m.hip)){ // haut d'une seule pièce : manches avec les bras
+        for(const [k,v] of [['L',1],['R',-1]]){const t=slice(g.tris,m.cx+v*edge,v>0,0);if(t.length)arms[k].push([g.mtl,t]);}
+        mid=slice(slice(g.tris,m.cx+edge,false,0),m.cx-edge,true,0);
       }
+      if(lo[1]<leg(.45)){jambes(g,slice(mid,m.hip,false));mid=slice(mid,m.hip,true);}
       trunk(g,mid);
     }
-    else if(Math.abs(dx)>edge&&c[1]<m.neck&&c[1]>m.hand-.05*H)cut(g,g.tris,armSeg,side);
+    else if(Math.abs(dx)>edge&&c[1]<m.neck&&hi[1]>m.hip)arms[side].push([g.mtl,g.tris]);
     else if(c[1]<m.hip&&hi[1]<m.hip+.15*H)cut(g,g.tris,legSeg,side);
     else trunk(g,g.tris);
   }
@@ -247,11 +242,28 @@ function rig(data,textures){
   for(const k in bins){
     const all=Object.values(bins[k]).flat();
     for(const [name,tris] of Object.entries(bins[k])){
-      const d=[];for(const t of tris)for(const q of t)d.push(...sub(tr(q.p),pos[k]),...q.n,...q.uv);
+      const d=[];for(const t of tris)for(const q of t)d.push(...sub(tr(q.p),pos[k]),...q.n,...q.uv,0);
       const M=mtl[name]||{tint:[.8,.8,.8]},img=textures[M.map];
       meshes.push(mesh(J[k],d,img?texture(img):white,M.tint));
     }
     if((k==='llL'||k==='llR')&&all.length){const b=bounds(all);feet.push({n:J[k],off:sub(tr(b.c),pos[k]),size:b.s.map(v=>v*scale)});}
+  }
+  for(const [k,v] of [['L',1],['R',-1]]){
+    const pts=arms[k].flatMap(a=>a[1]).flat().map(q=>tr(q.p));if(!pts.length)continue;
+    const top=Math.min(tr([0,m.neck,0])[1],Math.max(...pts.map(p=>p[1]))),x=v*(edge+m.armW/2)*scale;
+    const S=[x,top-.2*(top-Math.min(...pts.map(p=>p[1]))),0];
+    const far=Math.max(...pts.map(p=>Math.hypot(...sub(p,S)))),tip=pts.filter(p=>Math.hypot(...sub(p,S))>.9*far);
+    const D=sub([0,1,2].map(i=>tip.reduce((a,p)=>a+p[i],0)/tip.length),S);
+    const rot=[Math.atan2(D[2],Math.hypot(D[0],D[1])),0,-Math.atan2(D[0],-D[1])],L=Math.hypot(...D),E=.36*L;
+    J['ua'+k].piv=sub(S,pos.ut);J['la'+k].piv=[0,-E,0];
+    for(const [name,tris] of arms[k]){
+      const d=[];for(const t of tris)for(const q of t){
+        const p=turn(sub(tr(q.p),S),rot),u=Math.max(0,Math.min(1,(-p[1]-E+.12*L)/(.24*L)));
+        d.push(...p,...turn(q.n,rot),...q.uv,u*u*(3-2*u));
+      }
+      const M=mtl[name]||{tint:[.8,.8,.8]},img=textures[M.map];
+      meshes.push(mesh(J['ua'+k],d,img?texture(img):white,M.tint,J['la'+k]));
+    }
   }
   // jambes spéciales sans pied séparé : on garde un point au sol
   if(!feet.length)for(const k of ['llL','llR'])feet.push({n:J[k],off:[0,-pos[k][1],0],size:[0,0,0]});
@@ -277,7 +289,7 @@ async function synchro(){
   if(!occupe){
     occupe=true;
     try{
-      let e=await appel('/api/etat');decal=e.now*1000-Date.now();
+      let e=await appel('/api/etat');decal=e.now*1000-Date.now();bouton(e.play);
       if(!e.u&&memoire.lire())e=await appel('/api/etat',{u:memoire.lire(),si_vide:true}); // serveur redémarré
       if(e.u&&e.v!==version){await afficher(await appel('/api/actif'));version=e.v;memoire.ecrire(e.u);}
     }catch(err){$('status').textContent=err.message;}
@@ -297,7 +309,7 @@ $('form').onsubmit=async e=>{
 };
 synchro();
 // ---------- caméra et boucle ----------
-let yaw=.3,pitch=.1,zoom=1,playing=true,slow=false,t=0;
+let yaw=.3,pitch=.1,zoom=1,depart=0,slow=false,t=0;
 function draw(){
   const r=Math.min(devicePixelRatio||1,2),w=cv.clientWidth,h=cv.clientHeight;
   if(cv.width!==Math.round(w*r)||cv.height!==Math.round(h*r)){cv.width=Math.round(w*r);cv.height=Math.round(h*r);}
@@ -305,10 +317,12 @@ function draw(){
   const f=Math.min(h/8.6,w/6.6)*20*zoom;gl.uniform2f(loc.s,2*f/w,2*f/h);
   const view=(p,dir)=>turn(turn(dir?p:[p[0],p[1]-2.3,p[2]],[0,-yaw,0]),[pitch,0,0]);
   for(const x of meshes){
-    const o=view(world(x.node,[0,0,0])),M=[[1,0,0],[0,1,0],[0,0,1]].flatMap(a=>view(world(x.node,a,true),true));
+    const at=n=>view(world(n,[0,0,0])),mat=n=>[[1,0,0],[0,1,0],[0,0,1]].flatMap(a=>view(world(n,a,true),true));
+    const n2=x.n2||x.node,o=at(x.node),M=mat(x.node);
+    gl.uniform3fv(loc.o2,at(n2));gl.uniformMatrix3fv(loc.M2,false,mat(n2));gl.uniform3fv(loc.e,x.n2?x.n2.piv:[0,0,0]);
     gl.uniform3fv(loc.o,o);gl.uniformMatrix3fv(loc.M,false,M);gl.uniform3fv(loc.tint,x.tint);
     gl.bindTexture(gl.TEXTURE_2D,x.tex);gl.bindBuffer(gl.ARRAY_BUFFER,x.buf);
-    gl.vertexAttribPointer(loc.p,3,gl.FLOAT,false,32,0);gl.vertexAttribPointer(loc.n,3,gl.FLOAT,false,32,12);gl.vertexAttribPointer(loc.uv,2,gl.FLOAT,false,32,24);
+    gl.vertexAttribPointer(loc.p,3,gl.FLOAT,false,36,0);gl.vertexAttribPointer(loc.n,3,gl.FLOAT,false,36,12);gl.vertexAttribPointer(loc.uv,2,gl.FLOAT,false,36,24);gl.vertexAttribPointer(loc.w,1,gl.FLOAT,false,36,32);
     gl.drawArrays(gl.TRIANGLES,0,x.count);
   }
 }
@@ -322,10 +336,14 @@ cv.onpointermove=e=>{
 };
 cv.onpointerup=cv.onpointercancel=e=>{P.delete(e.pointerId);pinch=0;};
 cv.addEventListener('wheel',e=>{e.preventDefault();zoom=clampZ(zoom*Math.exp(-e.deltaY*.001));},{passive:false});
-$('play').onclick=()=>{playing=!playing;$('play').textContent=playing?'Pause':'Lecture';};
+const bouton=p=>{depart=p;$('play').textContent=p?'■ Stop':'▶ Jouer l’emote';$('play').setAttribute('aria-pressed',!!p);};
+$('play').onclick=async()=>{
+  const jouer=!depart;bouton(jouer?(Date.now()+decal)/1000:0);
+  try{bouton((await appel('/api/etat',{play:jouer})).play);}catch(err){$('status').textContent=err.message;}
+};
 $('slow').onclick=()=>{slow=!slow;$('slow').setAttribute('aria-pressed',slow);};
 $('reset').onclick=()=>{yaw=0;pitch=0;zoom=1;};
-function loop(){if(playing)t=(Date.now()+decal)/1000*(slow?.4:1)%DUREE;pose(t);if(gl)draw();requestAnimationFrame(loop);}
+function loop(){pose(depart?Math.max(0,(Date.now()+decal)/1000-depart)*(slow?.4:1)%DUREE:null);if(gl)draw();requestAnimationFrame(loop);}
 requestAnimationFrame(loop);
 </script>
 </body>

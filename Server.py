@@ -142,9 +142,10 @@ VERROU = threading.Lock()
 def lire_etat():
     try:
         with open(FICHIER, encoding="utf-8") as f:
-            return {"u": json.load(f)["u"], "v": int(time.time() * 1000), "data": None}
+            d = json.load(f)
+            return {"u": d["u"], "play": d.get("play", 0), "v": int(time.time() * 1000), "data": None}
     except Exception:
-        return {"u": os.environ.get("PSEUDO", ""), "v": 1, "data": None}
+        return {"u": os.environ.get("PSEUDO", ""), "v": 1, "play": 0, "data": None}
 
 
 ETAT = lire_etat()  # avatar affiché chez tout le monde
@@ -159,13 +160,13 @@ def choisir(pseudo, si_vide=False):
             ETAT.update(u=pseudo, v=int(time.time() * 1000), data=data)
             try:
                 with open(FICHIER, "w", encoding="utf-8") as f:
-                    json.dump({"u": pseudo}, f)
+                    json.dump({"u": pseudo, "play": ETAT["play"]}, f)
             except OSError as e:
                 print("Sauvegarde impossible", e)
 
 
 def etat_public():
-    return {"u": ETAT["u"], "v": ETAT["v"], "now": time.time()}
+    return {"u": ETAT["u"], "v": ETAT["v"], "play": ETAT["play"], "now": time.time()}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -195,7 +196,16 @@ class Handler(BaseHTTPRequestHandler):
             if self.path != "/api/etat" or not 0 < taille < 500:
                 raise Erreur("Demande invalide")
             corps = json.loads(self.rfile.read(taille))
-            choisir(str(corps.get("u", "")).strip().lstrip("@"), bool(corps.get("si_vide")))
+            if "play" in corps:
+                with VERROU:
+                    ETAT["play"] = time.time() if corps["play"] else 0
+                    try:
+                        with open(FICHIER, "w", encoding="utf-8") as f:
+                            json.dump({"u": ETAT["u"], "play": ETAT["play"]}, f)
+                    except OSError as e:
+                        print("Sauvegarde impossible", e)
+            else:
+                choisir(str(corps.get("u", "")).strip().lstrip("@"), bool(corps.get("si_vide")))
             self.send_json(200, etat_public())
         except Erreur as e:
             self.send_json(400, {"error": str(e)})
