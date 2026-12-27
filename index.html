@@ -64,9 +64,11 @@ const DUREE=8,K=[[0,ping(1),0],[.4,bas(1),0],[.8,ping(-1),0],[1.2,bas(-1),0],[1.
  [2.3,timide(1),30],[3,timide(-1),-30],[3.7,timide(1),30],
  [4.3,coucou(140),0],[4.6,coucou(170),0],[4.9,coucou(140),0],[5.2,coucou(170),0],
  [5.8,tour,0],[6.4,tour,0],[7,tada,380],[7.6,tada,380],[8,ping(1),360]];
+// copie vierge des poses : les adaptations par avatar partent toujours de ces valeurs
+const K0=JSON.parse(JSON.stringify(K));
 
 const EMOTES=[{nom:'♡ Shy Kawaii Twirl ♡',duree:DUREE,K,vrille:[5.2,7,380]}];
-let actuelle=EMOTES[0];
+let actuelle=EMOTES[0],armeMax={L:180,R:180}; // levée de bras max sans toucher la coiffure (mesurée sur le modèle)
 
 function turn([x,y,z],[a,b,c]){
   let X=x*Math.cos(c)-y*Math.sin(c),Y=x*Math.sin(c)+y*Math.cos(c);x=X;y=Y;
@@ -241,9 +243,23 @@ function rig(data,textures){
       }else{const k=coste>0?'L':'R';put('ua'+k,g,g.tris);membres['ua'+k].push(g);}
       continue;
     }
-    if(Math.abs(coste)<.3*u&&c[1]>hip-.5*u&&c[1]<neck&&s[0]>.75*u){put('ut',g,g.tris);continue;} // torse ou jupe courte
+    // torse ou jupe courte — sauf une cuisse qui déborde en dessous de la hanche sans couvrir les
+    // deux colonnes de jambes : c'est une jambe, elle doit suivre le reste du membre
+    // (sinon la cuisse reste figée dans le torse et le genou se casse quand la jambe se lève)
+    if(Math.abs(coste)<.3*u&&c[1]>hip-.5*u&&c[1]<neck&&s[0]>.75*u&&!(lo[1]<hip-.25*u&&(lo[0]>m.cx-.35*u||hi[0]<m.cx+.35*u))){put('ut',g,g.tris);continue;}
     if(c[1]<neck){ // zone des jambes
-      if(lo[0]<m.cx-.15*u&&hi[0]>m.cx+.15*u)bas(g,g.tris); // pièce couvrant les deux jambes (robe, les 2 jambes fusionnées) : coupée en 2
+      // pièce couvrant VRAIMENT les deux jambes (robe, les 2 jambes fusionnées) : coupée en 2.
+      // Il faut dépasser les centres des deux jambes, sinon un tibia ou un pied légèrement
+      // décentré serait déchiré en deux moitiés envoyées dans chaque jambe
+      if(lo[0]<m.cx-.3*u&&hi[0]>m.cx+.3*u)bas(g,g.tris);
+      // pièce basse clairement à l'extérieur des jambes (> 1,1u du centre, là où pendent
+      // les bras) : c'est le bas d'un bras (main) tombé sous le seuil de la colonne des
+      // bras — il suit le bras, pas la jambe
+      else if(Math.abs(coste)>1.1*u){const k=coste>0?'L':'R';put('ua'+k,g,g.tris);}
+      // pièce qui ne descend pas au niveau du genou : ce n'est pas une jambe, c'est un
+      // accessoire flottant à la hanche (lame, aileron, sacoche) — elle suit le torse,
+      // sinon elle donnerait des coups de pied toute seule pendant l'emote
+      else if(lo[1]>foot+1.1*u)put('ut',g,g.tris);
       else{const k=coste>0?'L':'R';put('ul'+k,g,g.tris);membres['ul'+k].push(g);}
       continue;
     }
@@ -263,6 +279,81 @@ function rig(data,textures){
   for(const k of ['ulL','ulR'])if(!membres[k].length&&bins[k]&&Object.keys(bins[k]).length){
     const b=bounds(Object.values(bins[k]).flat());
     at[k]=[b.c[0],b.hi[1],b.c[2]];
+  }
+  // Pose du thumbnail : certains modèles arrivent avec un membre déjà levé (bras du coucou,
+  // jambe pliée…). Les emotes ajoutent leurs angles par-dessus : la main traversait la tête
+  // et le pied restait en avant. On pré-ramène chaque membre le long du corps (rotation de
+  // l'axe pivot→bout du membre vers la verticale descendante, sauf s'il est déjà au repos).
+  for(const k of ['uaL','uaR','ulL','ulR']){
+    const p=at[k],tris=Object.values(bins[k]).flat();
+    if(!tris.length)continue;
+    let fd=0,far=null;
+    for(const t of tris)for(const q of t){const d=Math.hypot(q.p[0]-p[0],q.p[1]-p[1],q.p[2]-p[2]);if(d>fd){fd=d;far=q.p;}}
+    if(!far)continue;
+    const ay=(far[1]-p[1])/fd; // -1 = membre le long du corps
+    if(ay<-.87)continue; // levée < 30° : rien à corriger
+    const ax=(far[0]-p[0])/fd,az=(far[2]-p[2])/fd,s=Math.hypot(az,ax),co=-ay;
+    let M;
+    if(s<1e-6){ // membre pile vertical : vers le bas = déjà neutre, vers le haut = demi-tour autour de Z
+      if(co>0)continue;M=[[-1,0,0],[0,-1,0],[0,0,1]];
+    }else{
+      const w=[az/s,0,-ax/s],si=Math.atan2(s,co),oc=1-Math.cos(si),sn=Math.sin(si);
+      M=[[Math.cos(si)+w[0]*w[0]*oc,w[0]*w[1]*oc-w[2]*sn,w[0]*w[2]*oc+w[1]*sn],
+         [w[1]*w[0]*oc+w[2]*sn,Math.cos(si)+w[1]*w[1]*oc,w[1]*w[2]*oc-w[0]*sn],
+         [w[2]*w[0]*oc-w[1]*sn,w[2]*w[1]*oc+w[0]*sn,Math.cos(si)+w[2]*w[2]*oc]];
+    }
+    for(const t of tris)for(const q of t){
+      const r=[q.p[0]-p[0],q.p[1]-p[1],q.p[2]-p[2]];
+      q.p=[p[0]+M[0][0]*r[0]+M[0][1]*r[1]+M[0][2]*r[2],p[1]+M[1][0]*r[0]+M[1][1]*r[1]+M[1][2]*r[2],p[2]+M[2][0]*r[0]+M[2][1]*r[1]+M[2][2]*r[2]];
+      q.n=[M[0][0]*q.n[0]+M[0][1]*q.n[1]+M[0][2]*q.n[2],M[1][0]*q.n[0]+M[1][1]*q.n[1]+M[1][2]*q.n[2],M[2][0]*q.n[0]+M[2][1]*q.n[1]+M[2][2]*q.n[2]];
+    }
+  }
+  // Coucou et cheveux volumineux : on mesure l'angle de levée à partir duquel le bras
+  // touche la coiffure (plus large que les épaules chez certains avatars). Les levées
+  // impossibles sont ensuite réécrites dans la bande dégagée (voir plus bas).
+  const distTri=(p,t)=>{
+    const [a,b,c]=t.map(q=>q.p),d=(u,v)=>[u[0]-v[0],u[1]-v[1],u[2]-v[2]],ps=(u,v)=>u[0]*v[0]+u[1]*v[1]+u[2]*v[2];
+    let m=1e9;
+    for(const [q1,q2] of [[a,b],[b,c],[c,a]]){
+      const l=ps(d(q2,q1),d(q2,q1)),g=l?Math.max(0,Math.min(1,ps(d(p,q1),d(q2,q1))/l)):0;
+      m=Math.min(m,Math.hypot(...d(p,[q1[0]+(q2[0]-q1[0])*g,q1[1]+(q2[1]-q1[1])*g,q1[2]+(q2[2]-q1[2])*g])));
+    }
+    return m;
+  };
+  for(const s of ['L','R']){
+    const k='ua'+s,p=at[k],tete=Object.values(bins.hd).flat(),br=Object.values(bins[k]).flat();
+    armeMax[s]=180;
+    if(!br.length||!tete.length)continue;
+    let fd=0;
+    for(const t of br)for(const q of t){const dd=Math.hypot(q.p[0]-p[0],q.p[1]-p[1],q.p[2]-p[2]);if(dd>fd)fd=dd;}
+    if(!fd)continue;
+    // la tête s'incline jusqu'à 20° pendant l'emote : on penche la chevelure vers le côté
+    // testé, et on exige la marge d'une demi-largeur de main (0.25u) pour la surface du bras
+    const cou=at.hd,tl=20*rad,ct=Math.cos(tl*(s==='R'?1:-1)),st=Math.sin(tl*(s==='R'?1:-1));
+    const penche=tete.map(t=>t.map(q=>{const x=q.p[0]-cou[0],y=q.p[1]-cou[1];return {p:[cou[0]+x*ct-y*st,cou[1]+x*st+y*ct,q.p[2]],n:q.n};}));
+    const marge=.25*u;
+    boucle:for(let th=60;th<=175;th+=5){
+      const c=th*rad;
+      for(const f of [.5,.8,1]){
+        const pt=[p[0]+(s==='L'?1:-1)*Math.sin(c)*fd*f,p[1]-Math.cos(c)*fd*f,p[2]];
+        for(const t of penche)if(distTri(pt,t)<marge){armeMax[s]=th-5;break boucle;}
+      }
+    }
+  }
+  // réécrit les levées de bras impossibles (cheveux plus larges que les épaules) : la
+  // salutation bascule dans la bande dégagée mesurée, avec le bras penché vers l'avant —
+  // la main passe devant la chevelure au lieu de la traverser. Avatar normal : rien ne change.
+  for(let i=0;i<K0.length;i++){
+    const p=K0[i][1],q={...p};
+    for(const s of ['L','R']){
+      const k='ua'+s,a=p[k];
+      if(!a||armeMax[s]>=175||Math.abs(a[2])<=armeMax[s])continue;
+      const zmax=170,zm=Math.abs(a[2]);
+      const bande=Math.min(35,zmax-armeMax[s]); // largeur conservée pour l'oscillation
+      const z=Math.sign(a[2])*(armeMax[s]+bande-(zmax-zm)*(bande/(zmax-armeMax[s])));
+      q[k]=[45,a[1],z];
+    }
+    K[i][1]=q;
   }
   const tr=p=>[(p[0]-m.cx)*scale,(p[1]-m.foot)*scale,(p[2]-cz)*scale],pos={};for(const k in at)pos[k]=tr(at[k]);
   const sub=(a,b)=>a.map((v,i)=>v-b[i]);
