@@ -15,15 +15,20 @@ input,button{border:1px solid #ccc;background:#fff;color:#222;border-radius:999p
 input{flex:1;min-width:0}
 button[aria-pressed=true],button[type=submit]{background:#222;color:#fff}
 #status{margin:0;min-height:1.3em;text-align:center}
+#menu{position:fixed;z-index:2;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));max-width:420px;max-height:55vh;overflow:auto;margin:auto;background:#fff;border:1px solid #ddd;border-radius:22px;padding:14px;box-shadow:0 8px 30px #0003}
+#menu[hidden]{display:none}
+.tete{display:flex;justify-content:space-between;align-items:center}
+button.carte{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;margin-top:10px;border-radius:16px;text-align:left}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 <div id="bar">
   <p id="status">Tape un pseudo ou un ID</p>
-  <div class="row"><button id="play" type="button">▶ Jouer l’emote</button><button id="slow" aria-pressed="false">Ralenti</button><button id="reset">De face</button></div>
+  <div class="row"><button id="ouvrir" type="button">☰ Emotes</button><button id="slow" aria-pressed="false">Ralenti</button><button id="reset">De face</button></div>
   <form id="form"><input id="user" placeholder="Pseudo ou ID Roblox" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="21"><button type="submit" id="apply">Apply</button></form>
 </div>
+<div id="menu" hidden><div class="tete"><b>Emotes</b><button id="fermer" type="button" aria-label="Fermer">✕</button></div><div id="liste"></div></div>
 <script>
 const rad=Math.PI/180,J={},parts=[];
 const node=(p,piv)=>({parent:p,piv,rot:[0,0,0]});
@@ -46,16 +51,22 @@ for(const [s,k,side,ac,lc] of [[1,'L','Left',['#ef6f6c','#f59e8b','#fbc7b5'],['#
 // ---------- emote ----------
 // Poses : angles en degrés [x,y,z], écrits pour le côté gauche puis mis en miroir à droite
 const arm=(k,a)=>{const m=k==='L'?1:-1,f=v=>[v[0],v[1]*m,v[2]*m];return {['ua'+k]:f(a[0]),['la'+k]:f(a[1]),['ha'+k]:f(a[2]||[0,0,0])};};
-// « Coquette Sway ♡ » : pose de profil timide, joues, coup de pied, petit cœur, bisou (boucle de 6 s)
-const joue=[[-98,-29,1],[-72,0,-19]],bouche=[[-127,-7,-20],[-8,0,-37]],envoi=[[-113,-61,1],[-14,0,-10]],hanche=[[60,3,16],[-100,0,-18]],coeur=[[-69,-16,-17],[-25,0,-50]],dos=[[32,0,8],[-12,0,-32]];
-const mix2=(g,d)=>({...arm('L',g),...arm('R',d)});
-const hanches=s=>({lt:[0,0,8*s],ut:[0,0,-10*s],hd:[4,0,-16*s],X:.18*s,ulL:[0,0,4],ulR:[0,0,-4]});
-const P1={...mix2(joue,joue),...hanches(1),llR:[85,0,0]},P2={...mix2(joue,joue),...hanches(-1),llL:[20,0,0]};
-const T1={...mix2(dos,dos),...hanches(1),hd:[14,0,-12]},T2={...mix2(dos,dos),...hanches(-1),hd:[-4,0,14]};
-const C1={...mix2(coeur,coeur),...hanches(1),llR:[60,0,0]},C2={...mix2(coeur,coeur),...hanches(-1),llL:[60,0,0]};
-const B1={...mix2(hanche,bouche),...hanches(1),llL:[15,0,0]},B2={...mix2(hanche,envoi),...hanches(-1),llR:[80,0,0]};
+// « ♡ Shy Kawaii Twirl ♡ » : rebonds, pose timide, coucou, pirouette, ta-da (boucle de 8 s)
+const A=(x,y,z)=>[[x,y,z],[0,0,0]],duo=(g,d)=>({...arm('L',g),...arm('R',d)});
+const ping=s=>({...duo(A(0,0,38),A(0,0,38)),lt:[0,0,8*s],hd:[0,0,-20*s],ulL:[0,0,-8*s+3],ulR:[0,0,-8*s-3],X:.2*s,[s>0?'ulR':'ulL']:[38,0,-8*s]});
+const bas=s=>({...duo(A(0,0,18),A(0,0,18)),lt:[0,0,3*s],hd:[0,0,-8*s],ulL:[0,0,4],ulR:[0,0,-4]});
+const timide=s=>({...duo(A(-48,0,-30),A(-48,0,-30)),lt:[6,8*s,6*s],hd:[12,10*s,-17*s],ulL:[0,0,-5],ulR:[0,0,5],X:.12*s});
+const coucou=z=>({...duo(A(0,0,28),A(-8,0,z)),lt:[0,0,-6],hd:[0,0,16],ulL:[30,0,10],X:-.12});
+const tour={...duo(A(0,0,82),A(0,0,82)),hd:[-8,0,0],ulL:[0,0,10],ulR:[0,0,-10]};
+const tada={...duo(A(42,0,28),A(42,0,28)),lt:[10,0,7],hd:[-8,0,-18],ulR:[48,0,0],X:.15};
 // [temps, pose, rotation du corps]
-const DUREE=6,K=[[0,P1,35],[.6,P2,35],[1.2,P1,35],[1.9,T1,-30],[2.5,T2,-30],[3.2,C1,0],[3.7,C2,0],[4.2,C1,0],[4.8,B1,25],[5.3,B2,25],[6,P1,35]];
+const DUREE=8,K=[[0,ping(1),0],[.4,bas(1),0],[.8,ping(-1),0],[1.2,bas(-1),0],[1.6,ping(1),0],
+ [2.3,timide(1),30],[3,timide(-1),-30],[3.7,timide(1),30],
+ [4.3,coucou(140),0],[4.6,coucou(170),0],[4.9,coucou(140),0],[5.2,coucou(170),0],
+ [5.8,tour,0],[6.4,tour,0],[7,tada,380],[7.6,tada,380],[8,ping(1),360]];
+
+const EMOTES=[{nom:'♡ Shy Kawaii Twirl ♡',duree:DUREE,K,vrille:[5.2,7,380]}];
+let actuelle=EMOTES[0];
 
 function turn([x,y,z],[a,b,c]){
   let X=x*Math.cos(c)-y*Math.sin(c),Y=x*Math.sin(c)+y*Math.cos(c);x=X;y=Y;
@@ -64,12 +75,13 @@ function turn([x,y,z],[a,b,c]){
 }
 function world(n,p,dir){while(n){p=turn(p,n.rot);if(!dir)p=[p[0]+n.piv[0],p[1]+n.piv[1],p[2]+n.piv[2]];n=n.parent;}return p;}
 function pose(t){
-  const stop=t===null;let i=0;while(!stop&&i<K.length-2&&t>=K[i+1][0])i++;
+  const {K,vrille:[va,vb,deg]}=actuelle,stop=t===null;let i=0;while(!stop&&i<K.length-2&&t>=K[i+1][0])i++;
   const [ta,a,ra]=stop?[0,{},0]:K[i],[tb,b,rb]=stop?[1,{},0]:K[i+1];
   let u=Math.min(1,Math.max(0,(t-ta)/(tb-ta)));u=u*u*(3-2*u);
   const mix=(p,q)=>p+(q-p)*u;
   for(const n in J){const p=a[n]||[0,0,0],q=b[n]||[0,0,0];J[n].rot=[0,1,2].map(k=>mix(p[k],q[k])*rad);}
-  root.rot=[0,mix(ra,rb)*rad,0];root.piv=[mix(a.X||0,b.X||0),0,0];
+  const v=Math.min(1,Math.max(0,(t-va)/(vb-va))),spin=!stop&&t>va&&t<vb;
+  root.rot=[0,(spin?deg*v*v*v*(v*(6*v-15)+10):mix(ra,rb))*rad,0];root.piv=[mix(a.X||0,b.X||0),0,0];
   let low=1e9;for(const f of feet)for(let c=0;c<8;c++)low=Math.min(low,world(f.n,f.off.map((o,k)=>o+((c>>k&1)?.5:-.5)*f.size[k]))[1]);
   root.piv[1]=-low+mix(a.J||0,b.J||0);
 }
@@ -152,31 +164,6 @@ function bounds(tris){
   for(const t of tris)for(const q of t)for(let k=0;k<3;k++){lo[k]=Math.min(lo[k],q.p[k]);hi[k]=Math.max(hi[k],q.p[k]);}
   return {lo,hi,c:lo.map((v,k)=>(v+hi[k])/2),s:hi.map((v,k)=>v-lo[k])};
 }
-// repère les paires symétriques (bras et jambes) pour placer les articulations
-function measure(groups){
-  const all=bounds(groups.flatMap(g=>g.tris)),H=all.s[1],pairs=[];
-  for(let i=0;i<groups.length;i++)for(let j=i+1;j<groups.length;j++){
-    const a=groups[i].b,b=groups[j].b,same=a.s.every((v,k)=>Math.abs(v-b.s[k])<.04*H);
-    if(same&&Math.abs(a.c[1]-b.c[1])<.02*H&&Math.abs(a.c[2]-b.c[2])<.04*H&&Math.abs(a.c[0]-b.c[0])>.06*H)
-      pairs.push({mid:(a.c[0]+b.c[0])/2,dx:Math.abs(a.c[0]-b.c[0])/2,lo:Math.min(a.lo[1],b.lo[1]),hi:Math.max(a.hi[1],b.hi[1]),w:(a.s[0]+b.s[0])/2,pair:[groups[i],groups[j]]});
-  }
-  const T=all.s[1],low=pairs.filter(p=>(p.lo+p.hi)/2<all.lo[1]+.75*T);
-  if(low.length){
-    const mids=low.map(p=>p.mid).sort((a,b)=>a-b),cx=mids[mids.length>>1];
-    const ok=low.filter(p=>Math.abs(p.mid-cx)<.05*T),legs=ok.filter(p=>p.dx<.2*T),arms=ok.filter(p=>p.dx>=.2*T);
-    if(arms.length){
-      const avg=(L,f)=>L.reduce((s,p)=>s+p[f],0)/L.length;
-      const hand=Math.min(...arms.map(p=>p.lo)),neck=Math.max(...arms.map(p=>p.hi)),armX=avg(arms,'dx'),armW=avg(arms,'w');
-      const m={cx,hand,neck,armX,armW,foot:all.lo[1],hip:legs.length?Math.max(...legs.map(p=>p.hi)):hand,
-        legX:legs.length?avg(legs,'dx'):armX/3,legW:legs.length?avg(legs,'w'):armW,body:new Set([...legs,...arms].flatMap(p=>p.pair))};
-      const r=(m.hip-m.foot)/(neck-m.foot);
-      if(neck>m.hip&&r>.3&&r<.68)return m;
-    }
-  }
-  // secours : proportions standard
-  const foot=all.lo[1],h=H/1.25,w=h/4;
-  return {cx:all.c[0],foot,hip:foot+h*.5,hand:foot+h*.5,neck:foot+h,legX:w*.5,armX:w*1.5,legW:w,armW:w,body:new Set()};
-}
 // coupe des triangles par un plan horizontal (utile pour transformer un membre R6 en 3 morceaux R15)
 function slice(tris,y,keepAbove,ax=1){
   const out=[],s=keepAbove?1:-1,mixA=(a,b,u)=>a.map((v,k)=>v+(b[k]-v)*u);
@@ -201,38 +188,32 @@ function rig(data,textures){
     for(const g of groups)for(const t of g.tris)for(const q of t)for(const v of [q.p,q.n])if(!done.has(v)){done.add(v);v[0]=-v[0];v[2]=-v[2];}
   }
   for(const g of groups)g.b=bounds(g.tris);
-  const m=measure(groups),H=m.neck-m.foot,scale=4/H;
-  const torso=groups.filter(g=>!m.body.has(g)&&Math.abs(g.b.c[0]-m.cx)<.1*H&&g.b.c[1]>m.hip&&g.b.c[1]<m.neck);
-  const cz=torso.length?torso[0].b.c[2]:bounds(groups.flatMap(g=>g.tris)).c[2];
-  const leg=r=>m.foot+r*(m.hip-m.foot),arm=r=>m.hand+r*(m.neck-m.hand),waist=m.hip+.2*(m.neck-m.hip);
-  const at={lt:[m.cx,waist-(waist-m.hip)/2,cz],ut:[m.cx,waist,cz],hd:[m.cx,m.neck,cz]};
+  const all2=bounds(groups.flatMap(g=>g.tris)),T=all2.s[1],foot=all2.lo[1];
+  const sol=groups.filter(g=>g.b.lo[1]<foot+.08*T&&g.b.s[0]<.35*T).sort((a,b)=>b.b.s[0]-a.b.s[0]);
+  const u=sol.length?sol[0].b.s[0]:T/5.4,cz=sol.length?sol[0].b.c[2]:all2.c[2];
+  const torses=groups.filter(g=>g.b.s[0]>1.6*u&&g.b.lo[1]>foot+u&&g.b.c[1]<foot+4*u);
+  const cx=torses.length?torses[0].b.c[0]:all2.c[0];
+  const m={cx,foot},hip=foot+2*u,neck=foot+4*u,edge=1.04*u,scale=1/u;
+  const at={lt:[cx,hip+.2*u,cz],ut:[cx,hip+.4*u,cz],hd:[cx,neck,cz]};
   for(const [k,s] of [['L',1],['R',-1]]){
-    const lx=m.cx+s*m.legX,ax=m.cx+s*m.armX;
-    Object.assign(at,{['ul'+k]:[lx,leg(.97),cz],['ll'+k]:[lx,leg(.55),cz],['ft'+k]:[lx,leg(.15),cz],['ua'+k]:[ax,arm(.8),cz],['la'+k]:[ax,arm(.57),cz],['ha'+k]:[ax,arm(.17),cz]});
+    const lx=cx+s*.5*u,ax=cx+s*1.3*u;
+    Object.assign(at,{['ul'+k]:[lx,hip,cz],['ll'+k]:[lx,foot+u,cz],['ft'+k]:[lx,foot+.3*u,cz],['ua'+k]:[ax,neck-.4*u,cz],['la'+k]:[ax,neck-.9*u,cz],['ha'+k]:[ax,neck-1.7*u,cz]});
   }
   const bins={};for(const k in at)bins[k]={};
   const put=(k,g,tris)=>{if(tris.length)(bins[k][g.mtl]||(bins[k][g.mtl]=[])).push(...tris);};
-  const edge=m.armX-.44*m.armW;
-  const cut=(g,tris,seg,side)=>{let below=null;for(const [k,top] of seg){let t=tris;if(below!==null)t=slice(t,below,true);if(top<1e9)t=slice(t,top,false);put(k+side,g,t);below=top;}};
-  const legSeg=[['ll',leg(.55)],['ul',1e9]],arms={L:[],R:[]};
-  const trunk=(g,tris)=>{put('ut',g,slice(tris,waist,true));put('lt',g,slice(tris,waist,false));};
-  const jambes=(g,tris)=>{cut(g,slice(tris,m.cx,true,0),legSeg,'L');cut(g,slice(tris,m.cx,false,0),legSeg,'R');};
+  const bas=(g,tris)=>{put('ulL',g,slice(tris,cx,true,0));put('ulR',g,slice(tris,cx,false,0));};
   for(const g of groups){
-    const {c,lo,hi}=g.b,dx=c[0]-m.cx,side=dx>0?'L':'R';
-    if(c[1]>m.neck-.02*H||hi[1]>m.neck+.2*H&&lo[1]>m.hip){put('hd',g,g.tris);continue;}
-    if(hi[2]<cz-.1*H){trunk(g,g.tris);continue;}
-    if(lo[0]<m.cx-.08*H&&hi[0]>m.cx+.08*H){
-      let mid=g.tris;
-      if(hi[1]>m.hip+.45*(m.neck-m.hip)){ // haut d'une seule pièce : manches avec les bras
-        for(const [k,v] of [['L',1],['R',-1]]){const t=slice(g.tris,m.cx+v*edge,v>0,0);if(t.length)arms[k].push([g.mtl,t]);}
-        mid=slice(slice(g.tris,m.cx+edge,false,0),m.cx-edge,true,0);
-      }
-      if(lo[1]<leg(.45)){jambes(g,slice(mid,m.hip,false));mid=slice(mid,m.hip,true);}
-      trunk(g,mid);
+    const {c,lo,hi}=g.b;
+    if(c[1]>neck-.1*u||hi[1]>neck+.5*u&&lo[1]>hip){put('hd',g,g.tris);continue;}
+    const jupe=lo[0]<cx-.3*u&&hi[0]>cx+.3*u&&lo[1]>foot+u&&hi[1]<hip+1.2*u;
+    if(jupe||hi[2]<cz-.45*u){put('ut',g,g.tris);continue;} // jupe ou accessoire dans le dos
+    let mid=g.tris;
+    for(const [k,v] of [['L',1],['R',-1]]){
+      const dehors=slice(mid,cx+v*edge,v>0,0);
+      put('ua'+k,g,slice(dehors,hip-.5*u,true));bas(g,slice(dehors,hip-.5*u,false));
+      mid=slice(mid,cx+v*edge,v<0,0);
     }
-    else if(Math.abs(dx)>edge&&c[1]<m.neck&&hi[1]>m.hip)arms[side].push([g.mtl,g.tris]);
-    else if(c[1]<m.hip&&hi[1]<m.hip+.15*H)cut(g,g.tris,legSeg,side);
-    else trunk(g,g.tris);
+    put('ut',g,slice(mid,hip,true));bas(g,slice(mid,hip,false));
   }
   const tr=p=>[(p[0]-m.cx)*scale,(p[1]-m.foot)*scale,(p[2]-cz)*scale],pos={};for(const k in at)pos[k]=tr(at[k]);
   const sub=(a,b)=>a.map((v,i)=>v-b[i]);
@@ -246,27 +227,10 @@ function rig(data,textures){
       const M=mtl[name]||{tint:[.8,.8,.8]},img=textures[M.map];
       meshes.push(mesh(J[k],d,img?texture(img):white,M.tint));
     }
-    if((k==='llL'||k==='llR')&&all.length){const b=bounds(all);feet.push({n:J[k],off:sub(tr(b.c),pos[k]),size:b.s.map(v=>v*scale)});}
-  }
-  for(const [k,v] of [['L',1],['R',-1]]){
-    const pts=arms[k].flatMap(a=>a[1]).flat().map(q=>tr(q.p));if(!pts.length)continue;
-    const top=Math.min(tr([0,m.neck,0])[1],Math.max(...pts.map(p=>p[1]))),x=v*(edge+m.armW/2)*scale;
-    const S=[x,top-.2*(top-Math.min(...pts.map(p=>p[1]))),0];
-    const far=Math.max(...pts.map(p=>Math.hypot(...sub(p,S)))),tip=pts.filter(p=>Math.hypot(...sub(p,S))>.9*far);
-    const D=sub([0,1,2].map(i=>tip.reduce((a,p)=>a+p[i],0)/tip.length),S);
-    const rot=[Math.atan2(D[2],Math.hypot(D[0],D[1])),0,-Math.atan2(D[0],-D[1])],L=Math.hypot(...D),E=.36*L;
-    J['ua'+k].piv=sub(S,pos.ut);J['la'+k].piv=[0,-E,0];
-    for(const [name,tris] of arms[k]){
-      const d=[];for(const t of tris)for(const q of t){
-        const p=turn(sub(tr(q.p),S),rot),u=Math.max(0,Math.min(1,(-p[1]-E+.12*L)/(.24*L)));
-        d.push(...p,...turn(q.n,rot),...q.uv,u*u*(3-2*u));
-      }
-      const M=mtl[name]||{tint:[.8,.8,.8]},img=textures[M.map];
-      meshes.push(mesh(J['ua'+k],d,img?texture(img):white,M.tint,J['la'+k]));
-    }
+    if((k==='ulL'||k==='ulR')&&all.length){const b=bounds(all);feet.push({n:J[k],off:sub(tr(b.c),pos[k]),size:b.s.map(v=>v*scale)});}
   }
   // jambes spéciales sans pied séparé : on garde un point au sol
-  if(!feet.length)for(const k of ['llL','llR'])feet.push({n:J[k],off:[0,-pos[k][1],0],size:[0,0,0]});
+  if(!feet.length)for(const k of ['ulL','ulR'])feet.push({n:J[k],off:[0,-pos[k][1],0],size:[0,0,0]});
 }
 const loadImage=hash=>new Promise(done=>{
   const img=new Image();
@@ -289,7 +253,7 @@ async function synchro(){
   if(!occupe){
     occupe=true;
     try{
-      let e=await appel('/api/etat');decal=e.now*1000-Date.now();bouton(e.play);
+      let e=await appel('/api/etat');const d=e.now*1000-Date.now();if(Math.abs(d-decal)>500)decal=d;bouton(e.play);
       if(!e.u&&memoire.lire())e=await appel('/api/etat',{u:memoire.lire(),si_vide:true}); // serveur redémarré
       if(e.u&&e.v!==version){await afficher(await appel('/api/actif'));version=e.v;memoire.ecrire(e.u);}
     }catch(err){$('status').textContent=err.message;}
@@ -336,14 +300,27 @@ cv.onpointermove=e=>{
 };
 cv.onpointerup=cv.onpointercancel=e=>{P.delete(e.pointerId);pinch=0;};
 cv.addEventListener('wheel',e=>{e.preventDefault();zoom=clampZ(zoom*Math.exp(-e.deltaY*.001));},{passive:false});
-const bouton=p=>{depart=p;$('play').textContent=p?'■ Stop':'▶ Jouer l’emote';$('play').setAttribute('aria-pressed',!!p);};
-$('play').onclick=async()=>{
-  const jouer=!depart;bouton(jouer?(Date.now()+decal)/1000:0);
-  try{bouton((await appel('/api/etat',{play:jouer})).play);}catch(err){$('status').textContent=err.message;}
-};
+function liste(){
+  $('liste').innerHTML='';
+  for(const em of EMOTES){
+    const on=!!depart&&em===actuelle,b=document.createElement('button');
+    b.type='button';b.className='carte';b.setAttribute('aria-pressed',on);
+    b.innerHTML=`<span>${em.nom}<br><small>${em.duree} s</small></span><span>${on?'■ Stop':'▶ Jouer'}</span>`;
+    b.onclick=()=>jouer(em);$('liste').append(b);
+  }
+}
+const bouton=p=>{if(p!==depart){depart=p;liste();}};
+async function jouer(em){
+  const on=!(depart&&em===actuelle);actuelle=em;
+  bouton(on?(Date.now()+decal)/1000:0);
+  if(on)$('menu').hidden=true;
+  try{bouton((await appel('/api/etat',{play:on})).play);}catch(err){$('status').textContent=err.message;}
+}
+$('ouvrir').onclick=()=>{liste();$('menu').hidden=false;};
+$('fermer').onclick=()=>{$('menu').hidden=true;};
 $('slow').onclick=()=>{slow=!slow;$('slow').setAttribute('aria-pressed',slow);};
 $('reset').onclick=()=>{yaw=0;pitch=0;zoom=1;};
-function loop(){pose(depart?Math.max(0,(Date.now()+decal)/1000-depart)*(slow?.4:1)%DUREE:null);if(gl)draw();requestAnimationFrame(loop);}
+function loop(){pose(depart?Math.max(0,(Date.now()+decal)/1000-depart)*(slow?.4:1)%actuelle.duree:null);if(gl)draw();requestAnimationFrame(loop);}
 requestAnimationFrame(loop);
 </script>
 </body>
