@@ -1,9 +1,10 @@
-"""Patounes Pop : sert la page et relaie les API publiques de Roblox (aucun cookie, aucune clé)."""
+"""Patounes Pop : sert la page et relaie les API publiques de Roblox (clé API Open Cloud dans ROBLOX_API_KEY, jamais de cookie)."""
 import gzip, json, os, re, time, urllib.error, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE = {}  # pseudo -> (heure, réponse)
+CLE = os.environ.get("ROBLOX_API_KEY", "").strip()  # permission : thumbnails, read
 
 
 class Erreur(Exception):
@@ -16,21 +17,24 @@ RELAIS = os.environ.get("RELAIS", "1") != "0"
 AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
 
-def fetch(url, data=None):
+def fetch(url, data=None, cle=None):
     headers = {"User-Agent": AGENT, "Accept": "application/json, */*", "Accept-Encoding": "gzip"}
     if data is not None:
         data = json.dumps(data).encode()
         headers["Content-Type"] = "application/json"
     urls = [url]
     host = urllib.parse.urlparse(url).hostname or ""
-    if RELAIS and host.endswith(".roblox.com"):
+    if RELAIS and not cle and host.endswith(".roblox.com"):  # la clé ne part jamais vers un relais
         urls.append(url.replace(".roblox.com", ".roproxy.com", 1))
     refus = []
     for u in urls:
         h = urllib.parse.urlparse(u).hostname
         for essai in range(3):
             try:
-                with urllib.request.urlopen(urllib.request.Request(u, data, headers), timeout=20) as r:
+                requete = urllib.request.Request(u, data, headers)
+                if cle:
+                    requete.add_unredirected_header("x-api-key", cle)
+                with urllib.request.urlopen(requete, timeout=20) as r:
                     body = r.read()
                 return gzip.decompress(body) if body[:2] == b"\x1f\x8b" else body
             except urllib.error.HTTPError as e:
@@ -46,8 +50,8 @@ def fetch(url, data=None):
     raise Erreur(", ".join(refus))
 
 
-def api(url, data=None):
-    return json.loads(fetch(url, data))
+def api(url, data=None, cle=None):
+    return json.loads(fetch(url, data, cle))
 
 
 def etape(nom, fonction, *args):
@@ -90,8 +94,16 @@ def avatar(qui):
             raise Erreur("Ce pseudo n'existe pas")
         uid, name = found[0]["id"], found[0]["name"]
 
+    if not CLE:
+        raise Erreur("Il manque la clé Roblox : ajoute ROBLOX_API_KEY dans Render, onglet Environment")
     for _ in range(12):
-        thumb = etape("Demande du modèle 3D", api, f"https://thumbnails.roblox.com/v1/users/avatar-3d?userId={uid}")
+        try:
+            thumb = api(f"https://thumbnails.roblox.com/v1/users/avatar-3d?userId={uid}", cle=CLE)
+        except Erreur as e:
+            conseil = ""
+            if "401" in str(e) or "403" in str(e):
+                conseil = ". Clé refusée : vérifie la permission thumbnails read et les IP autorisées (0.0.0.0/0)"
+            raise Erreur(f"Demande du modèle 3D : {e}{conseil}")
         if thumb.get("state") == "Completed" and thumb.get("imageUrl"):
             break
         time.sleep(1.5)
