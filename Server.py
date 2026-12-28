@@ -143,9 +143,9 @@ def lire_etat():
     try:
         with open(FICHIER, encoding="utf-8") as f:
             d = json.load(f)
-            return {"u": d["u"], "play": d.get("play", 0), "v": int(time.time() * 1000), "data": None}
+            return {"u": d["u"], "play": d.get("play", 0), "e": d.get("e", 0), "v": int(time.time() * 1000), "data": None}
     except Exception:
-        return {"u": os.environ.get("PSEUDO", ""), "v": 1, "play": 0, "data": None}
+        return {"u": os.environ.get("PSEUDO", ""), "v": 1, "play": 0, "e": 0, "data": None}
 
 
 ETAT = lire_etat()  # avatar affiché chez tout le monde
@@ -160,13 +160,13 @@ def choisir(pseudo, si_vide=False):
             ETAT.update(u=pseudo, v=int(time.time() * 1000), data=data)
             try:
                 with open(FICHIER, "w", encoding="utf-8") as f:
-                    json.dump({"u": pseudo, "play": ETAT["play"]}, f)
+                    json.dump({"u": pseudo, "play": ETAT["play"], "e": ETAT["e"]}, f)
             except OSError as e:
                 print("Sauvegarde impossible", e)
 
 
 def etat_public():
-    return {"u": ETAT["u"], "v": ETAT["v"], "play": ETAT["play"], "now": time.time()}
+    return {"u": ETAT["u"], "v": ETAT["v"], "play": ETAT["play"], "e": ETAT["e"], "now": time.time()}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -198,10 +198,12 @@ class Handler(BaseHTTPRequestHandler):
             corps = json.loads(self.rfile.read(taille))
             if "play" in corps:
                 with VERROU:
+                    if corps.get("e") in (0, 1):
+                        ETAT["e"] = corps["e"]
                     ETAT["play"] = time.time() if corps["play"] else 0
                     try:
                         with open(FICHIER, "w", encoding="utf-8") as f:
-                            json.dump({"u": ETAT["u"], "play": ETAT["play"]}, f)
+                            json.dump({"u": ETAT["u"], "play": ETAT["play"], "e": ETAT["e"]}, f)
                     except OSError as e:
                         print("Sauvegarde impossible", e)
             else:
